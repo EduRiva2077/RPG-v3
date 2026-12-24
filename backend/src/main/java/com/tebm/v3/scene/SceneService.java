@@ -9,6 +9,7 @@ import com.tebm.v3.scene.SceneDtos.SceneRequest;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
 import com.tebm.v3.token.Token;
 import com.tebm.v3.token.TokenRepository;
+import com.tebm.v3.token.TokenService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,14 +24,16 @@ public class SceneService {
     private final CampaignService campaigns;
     private final ChronicleService chronicle;
     private final AssetService assets;
+    private final TokenService tokenService;
 
     public SceneService(SceneRepository scenes, TokenRepository tokens, CampaignService campaigns,
-                        ChronicleService chronicle, AssetService assets) {
+                        ChronicleService chronicle, AssetService assets, TokenService tokenService) {
         this.scenes = scenes;
         this.tokens = tokens;
         this.campaigns = campaigns;
         this.chronicle = chronicle;
         this.assets = assets;
+        this.tokenService = tokenService;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +67,7 @@ public class SceneService {
     public void delete(UUID sceneId) {
         Scene scene = scenes.require(sceneId);
         chronicle.deleteAll(sceneId);
-        tokens.deleteBySceneId(sceneId);
+        tokenService.removeAll(sceneId);
         scenes.delete(scene);
     }
 

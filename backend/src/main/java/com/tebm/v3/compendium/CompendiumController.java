@@ -14,7 +14,8 @@ import java.util.List;
 @RequestMapping("/api/v1/compendium")
 public class CompendiumController {
 
-    public record ClassResponse(CharacterClass id, String label, int hitDie, boolean caster) {
+    public record ClassResponse(CharacterClass id, String label, int hitDie, boolean caster, int skillChoices,
+                                List<String> saves) {
     }
 
     private final Compendium compendium;
@@ -47,7 +48,8 @@ public class CompendiumController {
     @GetMapping("/classes")
     public List<ClassResponse> classes() {
         return Arrays.stream(CharacterClass.values())
-                .map(c -> new ClassResponse(c, c.label(), c.hitDie(), c.spellAbility() != null)).toList();
+                .map(c -> new ClassResponse(c, c.label(), c.hitDie(), c.spellAbility() != null,
+                        c.skillChoices(), c.saves())).toList();
     }
 
     /** O conteúdo só muda quando o backend reinicia; revalidar evita servir um livro antigo. */

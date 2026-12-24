@@ -1,5 +1,6 @@
 package com.tebm.v3.compendium;
 
+import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.common.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,9 +11,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -27,6 +32,8 @@ public class Compendium {
     public static final String MONSTER_MANUAL = "Manual dos Monstros";
 
     private static final Logger LOG = LoggerFactory.getLogger(Compendium.class);
+
+    private static final Pattern FEATURE_LEVEL = Pattern.compile("[^•]{0,150}?(\\d{1,2}) ?[°º] nível", Pattern.DOTALL);
 
     private final Path directory;
     private final List<Spell> spells;
@@ -85,6 +92,27 @@ public class Compendium {
 
     public List<Section> guide() {
         return guide;
+    }
+
+    /** Característica de classe e o nível em que é ganha. */
+    public record Feature(int level, String title, String text, int page) {
+    }
+
+    /** Características até o nível, em ordem. Inclui as de todas as subclasses: o livro não as marca no texto. */
+    public List<Feature> features(CharacterClass characterClass) {
+        List<Feature> features = new ArrayList<>();
+        for (Section s : sections) {
+            if (s.page() < characterClass.firstPage() || s.page() > characterClass.lastPage()
+                    || s.title().startsWith("Criando")) {
+                continue;
+            }
+            Matcher level = FEATURE_LEVEL.matcher(s.text());
+            if (level.lookingAt()) {
+                features.add(new Feature(Integer.parseInt(level.group(1)), s.title(), s.text(), s.page()));
+            }
+        }
+        features.sort(Comparator.comparingInt(Feature::level));
+        return features;
     }
 
     public Spell spell(String id) {

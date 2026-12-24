@@ -2,7 +2,6 @@ package com.tebm.v3.action;
 
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.compendium.Spell;
-import com.tebm.v3.token.Attack;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -34,7 +33,15 @@ public final class ActionDtos {
     public enum RollMode { NORMAL, ADVANTAGE, DISADVANTAGE }
 
     /** Opções do token: ataques prontos (armas já calculadas) e magias. */
-    public record OptionsResponse(List<Attack> attacks, List<Spell> spells) {
+    public record OptionsResponse(List<AttackOption> attacks, List<SpellOption> spells, Turn turn) {
+    }
+
+    public record SpellOption(Spell spell, String blocked) {
+    }
+
+    /** O que resta do turno; null quando não há cobrança (criaturas e fora de combate). */
+    public record Turn(boolean actionUsed, int attacksLeft, int attacksPerAction, boolean bonusUsed, boolean reactionUsed,
+                       int ki, int kiMax) {
     }
 
     /** attack é o índice em OptionsResponse.attacks; spellId substitui attack em ataques mágicos. */
@@ -51,6 +58,10 @@ public final class ActionDtos {
             String name, double distanceM, String rangeText, boolean allowed, String reason, RollMode mode,
             List<String> notes, int bonus, int targetArmorClass, String dice, int damageBonus, String damageType
     ) {
+        AttackPreview refused(String why) {
+            return new AttackPreview(name, distanceM, rangeText, false, why, mode, notes, bonus, targetArmorClass, dice,
+                    damageBonus, damageType);
+        }
     }
 
     public record AttackRoll(int d20, int total, boolean hit, boolean critical, String dice, int damageBonus) {
@@ -86,7 +97,7 @@ public final class ActionDtos {
     public record SpellResponse(SpellPreview preview, BoardResponse board) {
     }
 
-    public enum TurnAction { DASH, DODGE, DISENGAGE, STAND_UP, LONG_REST }
+    public enum TurnAction { DASH, DODGE, DISENGAGE, STAND_UP, SHORT_REST, LONG_REST, EXTRA_ACTION }
 
     public record TurnActionRequest(@NotNull TurnAction action) {
     }

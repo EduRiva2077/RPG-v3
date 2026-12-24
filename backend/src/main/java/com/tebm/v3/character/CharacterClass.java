@@ -1,21 +1,43 @@
 package com.tebm.v3.character;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
-/** Classes do Livro do Jogador, capítulo 3: dado de vida, resistências e conjuração. */
+/** Classes do Livro do Jogador, capítulo 3. pages são as páginas do PDF em que a classe é descrita. */
 public enum CharacterClass {
-    BARBARO("Bárbaro", 12, List.of("FOR", "CON"), null, Casting.NONE),
-    BARDO("Bardo", 8, List.of("DES", "CAR"), "CAR", Casting.FULL),
-    BRUXO("Bruxo", 8, List.of("SAB", "CAR"), "CAR", Casting.PACT),
-    CLERIGO("Clérigo", 8, List.of("SAB", "CAR"), "SAB", Casting.FULL),
-    DRUIDA("Druida", 8, List.of("INT", "SAB"), "SAB", Casting.FULL),
-    FEITICEIRO("Feiticeiro", 6, List.of("CON", "CAR"), "CAR", Casting.FULL),
-    GUERREIRO("Guerreiro", 10, List.of("FOR", "CON"), null, Casting.NONE),
-    LADINO("Ladino", 8, List.of("DES", "INT"), null, Casting.NONE),
-    MAGO("Mago", 6, List.of("INT", "SAB"), "INT", Casting.FULL),
-    MONGE("Monge", 8, List.of("FOR", "DES"), null, Casting.NONE),
-    PALADINO("Paladino", 10, List.of("SAB", "CAR"), "CAR", Casting.HALF),
-    PATRULHEIRO("Patrulheiro", 10, List.of("FOR", "DES"), "SAB", Casting.HALF);
+    BARBARO("Bárbaro", 12, List.of("FOR", "CON"), null, Casting.NONE,
+            EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA)), Set.of(), 2, 46, 50),
+    BARDO("Bardo", 8, List.of("DES", "CAR"), "CAR", Casting.FULL,
+            EnumSet.of(Proficiency.ARMAS_SIMPLES, Proficiency.ARMADURA_LEVE), Weapons.AGILE, 3, 51, 55),
+    BRUXO("Bruxo", 8, List.of("SAB", "CAR"), "CAR", Casting.PACT,
+            EnumSet.of(Proficiency.ARMAS_SIMPLES, Proficiency.ARMADURA_LEVE), Set.of(), 2, 56, 62),
+    CLERIGO("Clérigo", 8, List.of("SAB", "CAR"), "SAB", Casting.FULL,
+            EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA, Proficiency.ARMAS_MARCIAIS)), Set.of(), 2, 63, 70),
+    DRUIDA("Druida", 8, List.of("INT", "SAB"), "SAB", Casting.FULL,
+            EnumSet.of(Proficiency.ARMADURA_LEVE, Proficiency.ARMADURA_MEDIA, Proficiency.ESCUDO), Weapons.DRUID, 2, 71, 76),
+    FEITICEIRO("Feiticeiro", 6, List.of("CON", "CAR"), "CAR", Casting.FULL,
+            EnumSet.noneOf(Proficiency.class), Weapons.ARCANE, 2, 77, 81),
+    GUERREIRO("Guerreiro", 10, List.of("FOR", "CON"), null, Casting.NONE,
+            EnumSet.allOf(Proficiency.class), Set.of(), 2, 82, 87),
+    LADINO("Ladino", 8, List.of("DES", "INT"), null, Casting.NONE,
+            EnumSet.of(Proficiency.ARMAS_SIMPLES, Proficiency.ARMADURA_LEVE), Weapons.AGILE, 4, 88, 92),
+    MAGO("Mago", 6, List.of("INT", "SAB"), "INT", Casting.FULL,
+            EnumSet.noneOf(Proficiency.class), Weapons.ARCANE, 2, 93, 100),
+    MONGE("Monge", 8, List.of("FOR", "DES"), null, Casting.NONE,
+            EnumSet.of(Proficiency.ARMAS_SIMPLES), Set.of("espada-curta"), 2, 101, 106),
+    PALADINO("Paladino", 10, List.of("SAB", "CAR"), "CAR", Casting.HALF,
+            EnumSet.allOf(Proficiency.class), Set.of(), 2, 107, 113),
+    PATRULHEIRO("Patrulheiro", 10, List.of("FOR", "DES"), "SAB", Casting.HALF,
+            EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA)), Set.of(), 3, 114, 120);
+
+    private static final class Weapons {
+        static final Set<String> AGILE = Set.of("besta-de-mao", "espada-longa", "rapieira", "espada-curta");
+        // "beste-leve" é como a tabela do livro grafa a besta leve.
+        static final Set<String> ARCANE = Set.of("adaga", "dardo", "funda", "bordao", "beste-leve");
+        static final Set<String> DRUID = Set.of("porrete", "adaga", "dardo", "azagaia", "maca", "bordao", "cimitarra",
+                "foice-curta", "funda", "lanca");
+    }
 
     enum Casting { NONE, FULL, HALF, PACT }
 
@@ -31,13 +53,24 @@ public enum CharacterClass {
     private final List<String> saves;
     private final String spellAbility;
     private final Casting casting;
+    private final Set<Proficiency> proficiencies;
+    private final Set<String> weapons;
+    private final int skillChoices;
+    private final int firstPage;
+    private final int lastPage;
 
-    CharacterClass(String label, int hitDie, List<String> saves, String spellAbility, Casting casting) {
+    CharacterClass(String label, int hitDie, List<String> saves, String spellAbility, Casting casting,
+                   Set<Proficiency> proficiencies, Set<String> weapons, int skillChoices, int firstPage, int lastPage) {
         this.label = label;
         this.hitDie = hitDie;
         this.saves = saves;
         this.spellAbility = spellAbility;
         this.casting = casting;
+        this.proficiencies = proficiencies;
+        this.weapons = weapons;
+        this.skillChoices = skillChoices;
+        this.firstPage = firstPage;
+        this.lastPage = lastPage;
     }
 
     /** Quantidade de espaços de magia para cada nível de magia (1 a 9). */
@@ -59,6 +92,40 @@ public enum CharacterClass {
             }
         }
         return slots;
+    }
+
+    /** Ataque Extra. O do Bardo e o do Bruxo dependem de subclasse e invocação: entram na ficha. */
+    public int attacksPerAction(int level) {
+        return switch (this) {
+            case GUERREIRO -> level >= 20 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1;
+            case BARBARO, MONGE, PALADINO, PATRULHEIRO -> level >= 5 ? 2 : 1;
+            default -> 1;
+        };
+    }
+
+    public boolean increasesAbilityAt(int level) {
+        return level == 4 || level == 8 || level == 12 || level == 16 || level == 19
+                || (this == GUERREIRO && (level == 6 || level == 14)) || (this == LADINO && level == 10);
+    }
+
+    public Set<Proficiency> proficiencies() {
+        return proficiencies;
+    }
+
+    public Set<String> weapons() {
+        return weapons;
+    }
+
+    public int skillChoices() {
+        return skillChoices;
+    }
+
+    public int firstPage() {
+        return firstPage;
+    }
+
+    public int lastPage() {
+        return lastPage;
     }
 
     public static int proficiencyBonus(int level) {

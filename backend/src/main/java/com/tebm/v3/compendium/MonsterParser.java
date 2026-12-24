@@ -24,7 +24,7 @@ final class MonsterParser {
     private static final Pattern HP = Pattern.compile("Pontos de Vida:? (\\d+)");
     private static final Pattern SPEED = Pattern.compile("Deslocamento:? ([\\d,]+) ?m");
     private static final Pattern SCORE = Pattern.compile("(\\d{1,2}) ?\\([+–−-] ?\\d+\\)");
-    private static final Pattern CHALLENGE = Pattern.compile("Nível de Desafio:? ([\\d/]+)");
+    private static final Pattern CHALLENGE = Pattern.compile("Nível de Desafio:? ([\\d/]+)(?: \\(([\\d.]+) XP\\))?");
     private static final Pattern SAVES = Pattern.compile("Testes de Resistência:? ((?:\\p{L}{3} ?\\+\\d+,? ?)+)");
     private static final Pattern ATTACK = Pattern.compile(
             "(\\p{Lu}[\\p{L} '’()/-]{2,45}?)(?: \\([^)]*\\))?\\. Ataque ([^:.]{5,60}): ?\\+(\\d+) (?:para|de)[^,]*,"
@@ -89,7 +89,9 @@ final class MonsterParser {
             }
         }
         Matcher cr = CHALLENGE.matcher(stats);
-        String challenge = cr.find() ? cr.group(1) : null;
+        boolean rated = cr.find();
+        String challenge = rated ? cr.group(1) : null;
+        int experience = rated && cr.group(2) != null ? Integer.parseInt(cr.group(2).replace(".", "")) : 0;
         Map<String, Integer> saves = new LinkedHashMap<>();
         Matcher save = SAVES.matcher(stats);
         if (save.find()) {
@@ -107,7 +109,7 @@ final class MonsterParser {
                 Integer.parseInt(ac.group(1)), Integer.parseInt(hp.group(1)), SourceText.metres(speed.group(1)),
                 scoresAt > cut ? stats.substring(cut + 12, scoresAt).strip() : speed.group(1) + " m",
                 new AbilityScores(scores[0], scores[1], scores[2], scores[3], scores[4], scores[5]),
-                challenge, proficiency(challenge), saves, attacks(text),
+                challenge, experience, proficiency(challenge), saves, attacks(text),
                 details.length() > 3900 ? details.substring(0, 3900) + "…" : details, block.getFirst().page()));
     }
 

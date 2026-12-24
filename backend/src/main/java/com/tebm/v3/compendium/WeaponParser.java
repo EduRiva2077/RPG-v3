@@ -47,7 +47,9 @@ final class WeaponParser {
                     versatile.find() ? versatile.group(1) : null,
                     ranged ? null : plain.replaceAll("\\(.*?\\)", "").contains("alcance") ? 3 : 1.5,
                     hasRange ? SourceText.metres(range.group(1)) : null,
-                    hasRange ? SourceText.metres(range.group(2)) : null));
+                    hasRange ? SourceText.metres(range.group(2)) : null,
+                    plain.matches(".*\\bleve\\b.*"), plain.contains("pesada"), plain.contains("duas maos"),
+                    plain.contains("recarga"), 0, null, List.of()));
             i += 4;
         }
         return weapons;

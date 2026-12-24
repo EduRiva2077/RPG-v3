@@ -140,6 +140,27 @@ public class Token {
     @Column(name = "concentration_dc")
     private Integer concentrationDc;
 
+    /** Ficha persistente que este token representa; null para criaturas. */
+    @Column(name = "character_id")
+    private UUID characterId;
+
+    @Column(name = "temporary_hit_points", nullable = false)
+    private int temporaryHitPoints;
+
+    @Column(name = "ki_used", nullable = false)
+    private int kiUsed;
+
+    @Convert(converter = TokenColumns.Use.class)
+    @Column(name = "turn_use", columnDefinition = "text")
+    private TurnUse turnUse = TurnUse.FRESH;
+
+    /** XP que vale quando derrotado. */
+    @Column(name = "experience_points", nullable = false)
+    private int experiencePoints;
+
+    @Column(name = "experience_awarded", nullable = false)
+    private boolean experienceAwarded;
+
     protected Token() {
     }
 
@@ -151,6 +172,30 @@ public class Token {
         token.hitPoints = request.maxHitPoints();
         token.edit(request);
         return token;
+    }
+
+    /** Coloca em cena um personagem com ficha; vitals é como ele saiu do último mapa (null = descansado). */
+    public static Token of(UUID sceneId, UUID characterId, TokenRequest sheet, TokenState vitals) {
+        Token token = create(sceneId, sheet);
+        token.characterId = characterId;
+        if (vitals != null) {
+            token.restore(vitals);
+        }
+        token.beginTurn();
+        return token;
+    }
+
+    /** A ficha mudou: PV ganhos no máximo também entram nos atuais. */
+    public void follow(TokenRequest sheet) {
+        int gained = Math.max(0, sheet.maxHitPoints() - maxHitPoints);
+        edit(sheet);
+        if (hitPoints > 0) {
+            hitPoints += gained;
+        }
+    }
+
+    void setHidden(boolean hidden) {
+        this.hidden = hidden;
     }
 
     /** Ficha preenchida pelo Mestre; não mexe em posição, turno nem condições. */
@@ -177,6 +222,7 @@ public class Token {
         attacks = r.attacks() == null ? List.of() : List.copyOf(r.attacks());
         weapons = r.weapons() == null ? List.of() : List.copyOf(r.weapons());
         spells = r.spells() == null ? List.of() : List.copyOf(r.spells());
+        experiencePoints = r.experiencePoints();
     }
 
     /** O mesmo personagem em outra cena, com PV, espaços de magia e condições de agora. */
@@ -210,7 +256,7 @@ public class Token {
 
     public TokenState state() {
         return new TokenState(id, x, y, hitPoints, movementUsedM, extraMovementM, stance, conditions, slotsUsed,
-                deathSuccesses, deathFailures, concentration, concentrationDc);
+                deathSuccesses, deathFailures, concentration, concentrationDc, temporaryHitPoints, kiUsed, turnUse);
     }
 
     public void restore(TokenState s) {
@@ -226,12 +272,16 @@ public class Token {
         deathFailures = s.deathFailures();
         concentration = s.concentration();
         concentrationDc = s.concentrationDc();
+        temporaryHitPoints = s.temporaryHitPoints();
+        kiUsed = s.kiUsed();
+        turnUse = s.turnUse() == null ? TurnUse.FRESH : s.turnUse();
     }
 
     public void beginTurn() {
         movementUsedM = 0;
         extraMovementM = 0;
         stance = null;
+        turnUse = TurnUse.FRESH;
     }
 
     /** Disparada: soma o deslocamento mais uma vez neste turno. */
@@ -257,7 +307,9 @@ public class Token {
             deathFailures = amount >= maxHitPoints ? 3 : Math.min(3, deathFailures + (critical ? 2 : 1));
             return;
         }
-        int excess = amount - hitPoints;
+        int absorbed = Math.min(temporaryHitPoints, amount);
+        temporaryHitPoints -= absorbed;
+        int excess = amount - absorbed - hitPoints;
         hitPoints = Math.max(0, -excess);
         if (hitPoints == 0) {
             stopConcentrating();
@@ -330,7 +382,39 @@ public class Token {
             heal(maxHitPoints);
         }
         slotsUsed = List.of();
+        kiUsed = 0;
+        temporaryHitPoints = 0;
         stopConcentrating();
+    }
+
+    /** Descanso curto: chi do monge e espaços do bruxo. Os dados de vida entram como cura. */
+    public void shortRest() {
+        kiUsed = 0;
+        if (characterClass == CharacterClass.BRUXO) {
+            slotsUsed = List.of();
+        }
+    }
+
+    public void spendKi() {
+        kiUsed++;
+    }
+
+    /** PV temporários não se somam: vale o maior. */
+    public void gainTemporaryHitPoints(int amount) {
+        temporaryHitPoints = Math.max(temporaryHitPoints, amount);
+    }
+
+    public void setTurnUse(TurnUse turnUse) {
+        this.turnUse = turnUse;
+    }
+
+    public void awardExperience() {
+        experienceAwarded = true;
+    }
+
+    /** Inimigo derrotado cujo XP ninguém recebeu ainda. */
+    public boolean hasExperienceToGive() {
+        return kind == TokenKind.ENEMY && hitPoints == 0 && experiencePoints > 0 && !experienceAwarded;
     }
 
     public int saveBonus(String ability) {
@@ -388,6 +472,26 @@ public class Token {
 
     public boolean isHostileTo(Token other) {
         return (kind == TokenKind.ENEMY) != (other.kind == TokenKind.ENEMY);
+    }
+
+    public UUID getCharacterId() {
+        return characterId;
+    }
+
+    public int getTemporaryHitPoints() {
+        return temporaryHitPoints;
+    }
+
+    public int getKiUsed() {
+        return kiUsed;
+    }
+
+    public TurnUse getTurnUse() {
+        return turnUse;
+    }
+
+    public int getExperiencePoints() {
+        return experiencePoints;
     }
 
     public UUID getId() {

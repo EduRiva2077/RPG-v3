@@ -232,7 +232,7 @@ class BoardFlowTests {
         String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
         // FOR 16 (+3), nível 5 (+3)
         call(HttpMethod.PUT, scene + "/tokens/" + hero, 200, fighter());
-        assertThat(call(HttpMethod.GET, scene + "/tokens/" + hero + "/actions", 200, "").at("/attacks/0/attackBonus").asInt())
+        assertThat(call(HttpMethod.GET, scene + "/tokens/" + hero + "/actions", 200, "").at("/attacks/0/attack/attackBonus").asInt())
                 .isEqualTo(6);
         assertThat(attack(hero, orc, 0, "").at("/preview/mode").asText()).isEqualTo("NORMAL");
         assertThat(attack(hero, orc, 0, ",\"d20\":[8]").at("/roll/hit").asBoolean()).isTrue(); // 14 contra CA 14
@@ -330,16 +330,16 @@ class BoardFlowTests {
     }
 
     @Test
-    void charactersTravelBetweenScenesOfTheCampaign() throws Exception {
-        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+    void alliesTravelBetweenScenesOfTheCampaign() throws Exception {
+        String hero = addToken("Laufey", "ALLY", "MEDIUM", 0.75, 0.75);
         post("/tokens/" + hero + "/hit-points", 200, "{\"delta\":-5}");
         scene = newScene(true);
         String here = scene.substring(scene.lastIndexOf('/') + 1);
-        JsonNode list = call(HttpMethod.GET, campaign + "/characters?exceptScene=" + here, 200, "");
+        JsonNode list = call(HttpMethod.GET, campaign + "/travelers?exceptScene=" + here, 200, "");
         assertThat(list).hasSize(1);
         JsonNode board = post("/tokens/import", 201, "{\"tokenId\":\"%s\",\"x\":3,\"y\":3}".formatted(hero));
         assertThat(board.at("/tokens/0/hitPoints").asInt()).isEqualTo(15);
-        assertThat(call(HttpMethod.GET, campaign + "/characters?exceptScene=" + here, 200, "")).isEmpty();
+        assertThat(call(HttpMethod.GET, campaign + "/travelers?exceptScene=" + here, 200, "")).isEmpty();
     }
 
     @Test

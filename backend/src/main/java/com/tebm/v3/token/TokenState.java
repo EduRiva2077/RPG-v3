@@ -8,6 +8,6 @@ import java.util.UUID;
 public record TokenState(
         UUID id, double x, double y, int hitPoints, double movementUsedM, double extraMovementM, Stance stance,
         Set<Condition> conditions, List<Integer> slotsUsed, int deathSuccesses, int deathFailures,
-        String concentration, Integer concentrationDc
+        String concentration, Integer concentrationDc, int temporaryHitPoints, int kiUsed, TurnUse turnUse
 ) {
 }
