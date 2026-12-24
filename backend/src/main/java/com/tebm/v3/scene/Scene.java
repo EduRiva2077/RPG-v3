@@ -1,5 +1,10 @@
 package com.tebm.v3.scene;
 
+import java.util.stream.Stream;
+import java.util.List;
+import jakarta.persistence.Converter;
+import com.tebm.v3.common.JsonColumn;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -61,6 +66,18 @@ public class Scene {
     @Column(name = "difficult_cells", nullable = false, columnDefinition = "text")
     private CellSet difficult = CellSet.EMPTY;
 
+    @Convert(converter = CellSet.Column.class)
+    @Column(name = "wall_cells", nullable = false, columnDefinition = "text")
+    private CellSet walls = CellSet.EMPTY;
+
+    @Convert(converter = Props.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<Prop> props = List.of();
+
+    /** Última entrega de XP, para poder ser desfeita; null quando não há. */
+    @Column(name = "last_award", columnDefinition = "text")
+    private String lastAward;
+
     @Column(name = "presented_at")
     private Instant presentedAt;
 
@@ -87,6 +104,8 @@ public class Scene {
             int after = CellSet.count(widthM);
             revealed = revealed.resized(before, after, CellSet.count(heightM));
             difficult = difficult.resized(before, after, CellSet.count(heightM));
+            walls = walls.resized(before, after, CellSet.count(heightM));
+            props = props.stream().filter(p -> p.x() < widthM && p.y() < heightM).toList();
         }
         this.name = name.trim();
         this.mapAssetId = mapAssetId;
@@ -117,6 +136,58 @@ public class Scene {
 
     public boolean isRevealed(int column, int row) {
         return !fogEnabled || revealed.contains(row * columns() + column);
+    }
+
+    /** Parede, porta fechada ou objeto sólido no quadrado. Uma porta aberta abre passagem até em uma parede. */
+    public boolean isBlocked(int column, int row) {
+        return isWall(column, row) || propsAt(column, row).anyMatch(Prop::blocks);
+    }
+
+    /** O que tapa a visão: parede ou porta fechada. */
+    public boolean isWall(int column, int row) {
+        Boolean door = propsAt(column, row).filter(p -> p.type() == Prop.Type.PORTA).map(p -> !p.open()).findFirst().orElse(null);
+        return door != null ? door : walls.contains(row * columns() + column);
+    }
+
+    private Stream<Prop> propsAt(int column, int row) {
+        return props.stream().filter(p -> (int) (p.x() / CellSet.SQUARE_M) == column && (int) (p.y() / CellSet.SQUARE_M) == row);
+    }
+
+    /** Paredes e objetos que os jogadores já viram. */
+    public CellSet visibleWalls() {
+        return fogEnabled ? walls.and(revealed) : walls;
+    }
+
+    public List<Prop> visibleProps() {
+        return props.stream().filter(p -> isRevealed((int) (p.x() / CellSet.SQUARE_M), (int) (p.y() / CellSet.SQUARE_M))).toList();
+    }
+
+    public void setScenery(CellSet walls, List<Prop> props) {
+        this.walls = walls;
+        this.props = List.copyOf(props);
+    }
+
+    public CellSet getWalls() {
+        return walls;
+    }
+
+    public List<Prop> getProps() {
+        return props;
+    }
+
+    public String getLastAward() {
+        return lastAward;
+    }
+
+    public void setLastAward(String lastAward) {
+        this.lastAward = lastAward;
+    }
+
+    @Converter
+    static class Props extends JsonColumn<List<Prop>> {
+        Props() {
+            super(new TypeReference<>() { });
+        }
     }
 
     public void setCells(boolean fogEnabled, CellSet revealed, CellSet difficult) {

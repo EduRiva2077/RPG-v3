@@ -72,8 +72,8 @@ public class PlayerCharacter {
         updatedAt = Instant.now();
     }
 
-    void levelUp(AbilityScores abilities, int hitPoints) {
-        edit(sheet.leveled(abilities, sheet.maxHitPoints() + hitPoints), level + 1, experience);
+    void levelUp(AbilityScores abilities, int hitPoints, CharacterClass gained, String subclass) {
+        edit(sheet.leveled(abilities, sheet.maxHitPoints() + hitPoints, gained, subclass), level + 1, experience);
     }
 
     public void leaveMap(TokenState state) {

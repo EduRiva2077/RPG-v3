@@ -1,7 +1,7 @@
 package com.tebm.v3.character;
 
+import com.tebm.v3.power.Power;
 import com.tebm.v3.action.AttackOption;
-import com.tebm.v3.compendium.Compendium.Feature;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -46,7 +46,8 @@ public final class CharacterDtos {
     public record Derived(int armorClass, double speedM, int proficiencyBonus, int initiative, int passivePerception,
                           int attacksPerAction, String hitDice, int kiMax, List<SaveResponse> abilities,
                           List<SkillResponse> skills, List<AttackOption> attacks, String spellAbility, Integer spellSaveDc,
-                          Integer spellAttackBonus, List<SlotResponse> slots, Integer preparedLimit) {
+                          Integer spellAttackBonus, List<SlotResponse> slots, Integer preparedLimit, List<ClassLevel> classes,
+                          List<Power> powers) {
     }
 
     /**
@@ -54,7 +55,12 @@ public final class CharacterDtos {
      * forja não pode ser escolhido; quem não aparece está liberado.
      */
     public record SheetCheck(Derived derived, int suggestedHitPoints, List<String> violations, Map<String, String> weapons,
-                             Map<String, String> spells, Map<String, String> attacks) {
+                             Map<String, String> spells, Map<String, String> attacks,
+                             Map<String, String> powers) {
+    }
+
+    /** Característica do livro na ficha; source é a classe ou subclasse de onde vem. */
+    public record SheetFeature(String source, int level, String title, String text, int page) {
     }
 
     /** Onde o personagem está; null fora de cena. */
@@ -66,16 +72,25 @@ public final class CharacterDtos {
                                     Derived derived, Location location) {
     }
 
-    /** O que o próximo nível traz. */
-    public record LevelUpPreview(int level, int hitDie, int averageHitPoints, int constitution, boolean abilityIncrease,
-                                 int proficiencyBonus, int attacksPerAction, List<SlotResponse> slots, List<Feature> features) {
+    /** Classe que pode receber o próximo nível; refusal diz por que não. */
+    public record ClassChoice(CharacterClass id, String label, int level, String refusal) {
+    }
+
+    /**
+     * O que o próximo nível traz na classe escolhida. classLevel é o nível nela; subclasses só vem quando ainda falta
+     * escolher uma.
+     */
+    public record LevelUpPreview(int level, CharacterClass characterClass, int classLevel, List<ClassChoice> classes,
+                                 List<String> subclasses, int hitDie, int averageHitPoints, int constitution, boolean abilityIncrease,
+                                 int proficiencyBonus, int attacksPerAction, List<SlotResponse> slots, List<SheetFeature> features) {
     }
 
     /**
      * hitDie é o resultado do dado de vida; null usa o valor médio. increases soma 2 pontos no total quando o nível
-     * concede, ou vem vazio se o jogador escolheu um talento.
+     * concede, ou vem vazio se o jogador escolheu um talento. characterClass null sobe a classe principal.
      */
-    public record LevelUpRequest(@Min(1) @Max(12) Integer hitDie, Map<String, @NotNull @Min(1) @Max(2) Integer> increases) {
+    public record LevelUpRequest(@Min(1) @Max(12) Integer hitDie, Map<String, @NotNull @Min(1) @Max(2) Integer> increases,
+                                 CharacterClass characterClass, @Size(max = 80) String subclass) {
     }
 
     public record ExperienceRequest(@Min(-9_999_999) @Max(9_999_999) int amount) {
@@ -87,7 +102,7 @@ public final class CharacterDtos {
     public record Foe(UUID tokenId, String name, int experience) {
     }
 
-    public record Spoils(List<Foe> foes, int total, List<Recipient> characters) {
+    public record Spoils(List<Foe> foes, int total, List<Recipient> characters, String lastAward) {
     }
 
     public record Recipient(UUID id, String name, int level) {

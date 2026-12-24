@@ -1,5 +1,6 @@
 package com.tebm.v3.board;
 
+import com.tebm.v3.scene.Prop;
 import com.tebm.v3.chronicle.ChronicleEntry;
 import com.tebm.v3.scene.Scene.Terrain;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
@@ -30,7 +31,7 @@ public final class BoardDtos {
 
     /** O que os jogadores podem ver na TV: sem tokens ocultos, fichas ou PV exatos dos inimigos. */
     public record DisplayResponse(String sceneName, UUID mapAssetId, Terrain terrain, double widthM, double heightM,
-                                  boolean gridEnabled, boolean fogEnabled, int columns, int rows, String revealed, int round, UUID activeTokenId,
+                                  boolean gridEnabled, boolean fogEnabled, int columns, int rows, String revealed, String walls, List<Prop> props, int round, UUID activeTokenId,
                                   List<DisplayToken> tokens, List<UUID> turnOrder) {
     }
 

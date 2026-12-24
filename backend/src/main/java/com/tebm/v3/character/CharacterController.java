@@ -1,5 +1,7 @@
 package com.tebm.v3.character;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.tebm.v3.character.CharacterDtos.SheetFeature;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
 import com.tebm.v3.character.CharacterDtos.AwardRequest;
@@ -14,7 +16,6 @@ import com.tebm.v3.character.CharacterDtos.RaceOption;
 import com.tebm.v3.character.CharacterDtos.SheetCheck;
 import com.tebm.v3.character.CharacterDtos.SheetOptions;
 import com.tebm.v3.character.CharacterDtos.Spoils;
-import com.tebm.v3.compendium.Compendium.Feature;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -92,7 +93,7 @@ public class CharacterController {
     }
 
     @GetMapping("/characters/{id}/features")
-    public List<Feature> features(@PathVariable UUID id) {
+    public List<SheetFeature> features(@PathVariable UUID id) {
         return service.features(id);
     }
 
@@ -102,8 +103,8 @@ public class CharacterController {
     }
 
     @GetMapping("/characters/{id}/level-up")
-    public LevelUpPreview levelUpPreview(@PathVariable UUID id) {
-        return service.levelUpPreview(id);
+    public LevelUpPreview levelUpPreview(@PathVariable UUID id, @RequestParam(required = false) CharacterClass characterClass) {
+        return service.levelUpPreview(id, characterClass);
     }
 
     @PostMapping("/characters/{id}/level-up")
@@ -126,6 +127,12 @@ public class CharacterController {
     @PostMapping("/scenes/{sceneId}/experience")
     public BoardResponse award(@PathVariable UUID sceneId, @Valid @RequestBody AwardRequest request) {
         experience.award(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @DeleteMapping("/scenes/{sceneId}/experience")
+    public BoardResponse undoAward(@PathVariable UUID sceneId) {
+        experience.undo(sceneId);
         return boards.get(sceneId);
     }
 }

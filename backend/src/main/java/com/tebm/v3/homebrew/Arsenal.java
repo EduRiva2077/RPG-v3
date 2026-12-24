@@ -1,5 +1,7 @@
 package com.tebm.v3.homebrew;
 
+import com.tebm.v3.power.Pool;
+import com.tebm.v3.power.Power;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tebm.v3.campaign.CampaignService;
@@ -11,6 +13,7 @@ import com.tebm.v3.compendium.Weapon;
 import com.tebm.v3.homebrew.Homebrew.Kind;
 import com.tebm.v3.homebrew.HomebrewDtos.AttackRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.HomebrewResponse;
+import com.tebm.v3.homebrew.HomebrewDtos.PowerRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.SpellRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.WeaponRequest;
 import org.springframework.stereotype.Service;
@@ -52,6 +55,10 @@ public class Arsenal {
         return custom(id, Kind.ATTACK, CustomAttack.class);
     }
 
+    public CustomPower findPower(String id) {
+        return custom(id, Kind.POWER, CustomPower.class);
+    }
+
     public Spell spell(String id) {
         Spell spell = findSpell(id);
         if (spell == null) {
@@ -63,7 +70,7 @@ public class Arsenal {
     public HomebrewResponse list(UUID campaignId) {
         List<Homebrew> all = repository.findByCampaignIdOrderByCreatedAt(campaignId);
         return new HomebrewResponse(of(all, Kind.WEAPON, Weapon.class), of(all, Kind.SPELL, Spell.class),
-                of(all, Kind.ATTACK, CustomAttack.class));
+                of(all, Kind.ATTACK, CustomAttack.class), of(all, Kind.POWER, CustomPower.class));
     }
 
     /** id null cria; senão troca o conteúdo e todas as fichas que usam passam a valer com o novo. */
@@ -120,6 +127,24 @@ public class Arsenal {
                 r.rangeM() == null ? null : longRange(r.rangeM(), r.longRangeM()), r.economy(), r.classes(), r.minLevel(),
                 r.description());
         return store(campaignId, id, key, Kind.ATTACK, attack);
+    }
+
+    @Transactional
+    public CustomPower save(UUID campaignId, UUID id, PowerRequest r) {
+        if (r.targets() != Power.Targets.SELF && r.rangeM() == null) {
+            throw new RuleViolationException("Informe o alcance do poder.");
+        }
+        if (r.amount() == Power.Amount.DAMAGE && r.damageType() == null) {
+            throw new RuleViolationException("Informe o tipo de dano.");
+        }
+        if (r.amount() == Power.Amount.BUDGET) {
+            throw new RuleViolationException("Escolha cura, dano ou PV temporários.");
+        }
+        UUID key = key(id);
+        return store(campaignId, id, key, Kind.POWER, new CustomPower(key.toString(), r.name().trim(), r.economy(), r.uses(),
+                r.recovery() == null ? Pool.Rest.LONG : r.recovery(), r.targets(), r.targets() == Power.Targets.SELF ? null : r.rangeM(),
+                r.amount(), r.dice(), r.bonus(), r.damageType(), r.saveAbility(), r.saveDc(), r.saveDcAbility(), r.halfOnSave(),
+                r.condition(), r.effect(), r.extraAction(), r.classes(), r.minLevel(), r.description()));
     }
 
     @Transactional

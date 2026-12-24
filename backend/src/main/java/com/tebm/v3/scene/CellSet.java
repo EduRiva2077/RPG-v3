@@ -48,6 +48,16 @@ public final class CellSet {
         return bits.get(cell);
     }
 
+    CellSet and(CellSet other) {
+        BitSet next = (BitSet) bits.clone();
+        next.and(other.bits);
+        return new CellSet(next);
+    }
+
+    public boolean isEmpty() {
+        return bits.isEmpty();
+    }
+
     CellSet with(Collection<Integer> cells, boolean value, int limit) {
         BitSet next = (BitSet) bits.clone();
         cells.stream().filter(c -> c >= 0 && c < limit).forEach(c -> next.set(c, value));

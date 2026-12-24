@@ -36,10 +36,11 @@ public class ChronicleService {
         save(scene, round, message, tokens, null);
     }
 
-    /** Para mudanças de névoa e terreno. */
+    /** Para mudanças de névoa, terreno, paredes e objetos. */
     public void recordCells(Scene scene, String message) {
         save(scene, scene.getRound(), message, List.of(), new PreviousState.Cells(
-                scene.isFogEnabled(), scene.getRevealed().encode(), scene.getDifficult().encode()));
+                scene.isFogEnabled(), scene.getRevealed().encode(), scene.getDifficult().encode(),
+                scene.getWalls().encode(), scene.getProps()));
     }
 
     private void save(Scene scene, int round, String message, List<Token> tokens, PreviousState.Cells cells) {
@@ -61,8 +62,11 @@ public class ChronicleService {
         scene.setTurn(previous.round(), previous.activeTokenId());
         previous.tokens().forEach(state -> tokens.require(sceneId, state.id()).restore(state));
         if (previous.cells() != null) {
-            scene.setCells(previous.cells().fogEnabled(), CellSet.decode(previous.cells().revealed()),
-                    CellSet.decode(previous.cells().difficult()));
+            PreviousState.Cells c = previous.cells();
+            scene.setCells(c.fogEnabled(), CellSet.decode(c.revealed()), CellSet.decode(c.difficult()));
+            if (c.walls() != null) { // linhas anteriores às paredes não as conhecem
+                scene.setScenery(CellSet.decode(c.walls()), c.props());
+            }
         }
         entries.delete(last);
     }

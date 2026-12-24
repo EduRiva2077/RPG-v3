@@ -1,5 +1,7 @@
 package com.tebm.v3.scene;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -24,11 +26,19 @@ public final class SceneDtos {
     ) {
     }
 
-    public enum Layer { FOG, DIFFICULT }
+    public enum Layer { FOG, DIFFICULT, WALL }
 
     /** Pinta quadrados. Na névoa, on significa revelado; everything ignora a lista e vale para o mapa todo. */
     public record PaintRequest(@NotNull Layer layer, boolean on, boolean everything,
                                @NotNull @Size(max = 40000) List<@NotNull Integer> cells) {
+    }
+
+    /** Cria ou muda um objeto; open abre uma porta. */
+    public record PropRequest(@NotNull Prop.Type type, @DecimalMin("0") @DecimalMax("300") double x,
+                              @DecimalMin("0") @DecimalMax("300") double y, @Min(0) @Max(359) int angle, boolean open) {
+    }
+
+    public record PropTypeResponse(Prop.Type id, String label, boolean solid) {
     }
 
     public record FogRequest(boolean enabled) {
@@ -48,6 +58,8 @@ public final class SceneDtos {
             int rows,
             String revealed,
             String difficult,
+            String walls,
+            List<Prop> props,
             boolean presented,
             int round,
             UUID activeTokenId
@@ -55,7 +67,8 @@ public final class SceneDtos {
         public static SceneResponse from(Scene s, boolean presented) {
             return new SceneResponse(s.getId(), s.getCampaignId(), s.getName(), s.getMapAssetId(), s.getTerrain(),
                     s.getWidthM(), s.getHeightM(), s.isGridEnabled(), s.isFogEnabled(), s.columns(),
-                    s.rows(), s.getRevealed().encode(), s.getDifficult().encode(), presented, s.getRound(), s.getActiveTokenId());
+                    s.rows(), s.getRevealed().encode(), s.getDifficult().encode(),
+                    s.getWalls().encode(), s.getProps(), presented, s.getRound(), s.getActiveTokenId());
         }
     }
 }

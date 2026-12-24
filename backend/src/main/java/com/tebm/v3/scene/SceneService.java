@@ -1,5 +1,9 @@
 package com.tebm.v3.scene;
 
+import java.util.ArrayList;
+import com.tebm.v3.scene.SceneDtos.PropRequest;
+import com.tebm.v3.common.RuleViolationException;
+import com.tebm.v3.common.NotFoundException;
 import com.tebm.v3.asset.AssetService;
 import com.tebm.v3.campaign.CampaignService;
 import com.tebm.v3.chronicle.ChronicleService;
@@ -18,6 +22,8 @@ import java.util.UUID;
 
 @Service
 public class SceneService {
+
+    private static final int MAX_PROPS = 400;
 
     private final SceneRepository scenes;
     private final TokenRepository tokens;
@@ -74,16 +80,65 @@ public class SceneService {
     @Transactional
     public void paint(UUID sceneId, PaintRequest request) {
         Scene scene = scenes.require(sceneId);
-        boolean fog = request.layer() == Layer.FOG;
-        chronicle.recordCells(scene, fog
-                ? (request.on() ? "Parte do mapa foi revelada." : "Parte do mapa foi coberta pela névoa.")
-                : (request.on() ? "Terreno difícil marcado." : "Terreno difícil removido."));
-        CellSet before = fog ? scene.getRevealed() : scene.getDifficult();
+        chronicle.recordCells(scene, switch (request.layer()) {
+            case FOG -> request.on() ? "Parte do mapa foi revelada." : "Parte do mapa foi coberta pela névoa.";
+            case DIFFICULT -> request.on() ? "Terreno difícil marcado." : "Terreno difícil removido.";
+            case WALL -> request.on() ? "Paredes erguidas." : "Paredes removidas.";
+        });
+        CellSet before = switch (request.layer()) {
+            case FOG -> scene.getRevealed();
+            case DIFFICULT -> scene.getDifficult();
+            case WALL -> scene.getWalls();
+        };
         int size = scene.columns() * scene.rows();
         CellSet after = request.everything()
                 ? request.on() ? CellSet.all(size) : CellSet.none()
                 : before.with(request.cells(), request.on(), size);
-        scene.setCells(scene.isFogEnabled(), fog ? after : scene.getRevealed(), fog ? scene.getDifficult() : after);
+        switch (request.layer()) {
+            case FOG -> scene.setCells(scene.isFogEnabled(), after, scene.getDifficult());
+            case DIFFICULT -> scene.setCells(scene.isFogEnabled(), scene.getRevealed(), after);
+            case WALL -> scene.setScenery(after, scene.getProps());
+        }
+    }
+
+    @Transactional
+    public void addProp(UUID sceneId, PropRequest r) {
+        Scene scene = scenes.require(sceneId);
+        if (scene.getProps().size() >= MAX_PROPS) {
+            throw new RuleViolationException("A cena já tem " + MAX_PROPS + " objetos.");
+        }
+        chronicle.recordCells(scene, r.type().label() + ": objeto colocado.");
+        List<Prop> next = new ArrayList<>(scene.getProps());
+        next.add(prop(UUID.randomUUID(), scene, r));
+        scene.setScenery(scene.getWalls(), next);
+    }
+
+    @Transactional
+    public void changeProp(UUID sceneId, UUID propId, PropRequest r) {
+        Scene scene = scenes.require(sceneId);
+        Prop before = requireProp(scene, propId);
+        chronicle.recordCells(scene, r.type().label() + (before.open() == r.open() ? ": objeto movido."
+                : r.open() ? " aberta." : " fechada."));
+        scene.setScenery(scene.getWalls(), scene.getProps().stream()
+                .map(p -> p.id().equals(propId) ? prop(propId, scene, r) : p).toList());
+    }
+
+    @Transactional
+    public void removeProp(UUID sceneId, UUID propId) {
+        Scene scene = scenes.require(sceneId);
+        Prop before = requireProp(scene, propId);
+        chronicle.recordCells(scene, before.type().label() + ": objeto removido.");
+        scene.setScenery(scene.getWalls(), scene.getProps().stream().filter(p -> !p.id().equals(propId)).toList());
+    }
+
+    private static Prop requireProp(Scene scene, UUID propId) {
+        return scene.getProps().stream().filter(p -> p.id().equals(propId)).findFirst()
+                .orElseThrow(() -> new NotFoundException("Objeto não encontrado nesta cena."));
+    }
+
+    private static Prop prop(UUID id, Scene scene, PropRequest r) {
+        return new Prop(id, r.type(), Math.min(r.x(), scene.getWidthM() - 0.01), Math.min(r.y(), scene.getHeightM() - 0.01), r.angle(),
+                r.open());
     }
 
     @Transactional

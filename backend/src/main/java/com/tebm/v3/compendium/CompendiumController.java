@@ -1,5 +1,6 @@
 package com.tebm.v3.compendium;
 
+import com.tebm.v3.character.Subclass;
 import com.tebm.v3.character.CharacterClass;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -15,7 +16,7 @@ import java.util.List;
 public class CompendiumController {
 
     public record ClassResponse(CharacterClass id, String label, int hitDie, boolean caster, int skillChoices,
-                                List<String> saves) {
+                                List<String> saves, List<String> subclasses) {
     }
 
     private final Compendium compendium;
@@ -49,7 +50,8 @@ public class CompendiumController {
     public List<ClassResponse> classes() {
         return Arrays.stream(CharacterClass.values())
                 .map(c -> new ClassResponse(c, c.label(), c.hitDie(), c.spellAbility() != null,
-                        c.skillChoices(), c.saves())).toList();
+                        c.skillChoices(), c.saves(), Arrays.stream(Subclass.values())
+                                .filter(s -> s.characterClass() == c).map(Subclass::label).toList())).toList();
     }
 
     /** O conteúdo só muda quando o backend reinicia; revalidar evita servir um livro antigo. */

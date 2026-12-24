@@ -1,5 +1,6 @@
 package com.tebm.v3.action;
 
+import com.tebm.v3.power.Power;
 import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.character.CharacterRules;
 import com.tebm.v3.character.PlayerCharacter;
@@ -99,6 +100,28 @@ final class TurnBudget {
         });
     }
 
+    String refusal(Power.Cost cost) {
+        if (!charged || cost == Power.Cost.FREE) {
+            return null;
+        }
+        if (cost == Power.Cost.REACTION) {
+            return use.reactionUsed() ? "A reação já foi usada" : null;
+        }
+        return !ownTurn ? "Não é o turno de " + token.getName() : cost == Power.Cost.BONUS ? bonusRefusal()
+                : use.action() != null ? "A ação deste turno já foi usada" : null;
+    }
+
+    void spend(Power.Cost cost) {
+        if (charged && cost != Power.Cost.FREE) {
+            token.setTurnUse(cost == Power.Cost.REACTION ? use.withReaction() : cost == Power.Cost.BONUS ? use.withBonus(0)
+                    : use.withAction(TurnUse.OTHER));
+        }
+    }
+
+    boolean ownTurn() {
+        return ownTurn;
+    }
+
     /** Magias com vários raios repetem a jogada de ataque: a mesma magia não cobra outra ação. */
     String refusal(Spell spell) {
         if (!charged || continues(spell)) {
@@ -161,8 +184,7 @@ final class TurnBudget {
     }
 
     private boolean cunning(boolean dodge) {
-        return !dodge && !use.bonusUsed() && character.getLevel() >= 2
-                && character.getSheet().characterClass() == CharacterClass.LADINO;
+        return !dodge && !use.bonusUsed() && character.getSheet().levelIn(CharacterClass.LADINO, character.getLevel()) >= 2;
     }
 
     private boolean stepOfTheWind() {

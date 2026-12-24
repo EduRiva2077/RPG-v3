@@ -79,4 +79,17 @@ class CompendiumTests {
     void missingFolderLeavesAnEmptyCompendium() {
         assertThat(new Compendium(Path.of("nao-existe")).spells()).isEmpty();
     }
+
+    @Test
+    void monstersKeepTheirDefenses() {
+        var byName = BOOKS.monsters().stream().collect(java.util.stream.Collectors.toMap(m -> m.id(), m -> m, (a, b) -> a));
+        assertThat(byName.get("vrock").defenses().resist()).contains("fogo", "cortante");
+        assertThat(byName.get("vrock").defenses().onlyNonMagical()).isTrue();
+        assertThat(byName.get("vrock").defenses().magicResistance()).isTrue();
+        assertThat(byName.get("vrock").defenses().conditions()).containsExactly("ENVENENADO");
+        assertThat(byName.get("esqueleto").defenses().vulnerable()).containsExactly("concussão");
+        assertThat(byName.get("orc").defenses()).isEqualTo(com.tebm.v3.token.Defenses.NONE);
+        long defended = BOOKS.monsters().stream().filter(m -> !m.defenses().equals(com.tebm.v3.token.Defenses.NONE)).count();
+        assertThat(defended).isGreaterThan(100);
+    }
 }

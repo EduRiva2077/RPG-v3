@@ -41,6 +41,44 @@ final class TokenColumns {
         }
     }
 
+    @Converter
+    static class Effects extends JsonColumn<List<ActiveEffect>> {
+        Effects() {
+            super(new TypeReference<>() { });
+        }
+    }
+
+    /** Coluna nula = sem defesas. */
+    @Converter
+    static class Defense extends JsonColumn<Defenses> {
+        Defense() {
+            super(new TypeReference<>() { });
+        }
+
+        @Override
+        public Defenses convertToEntityAttribute(String value) {
+            return value == null ? Defenses.NONE : super.convertToEntityAttribute(value);
+        }
+    }
+
+    /** Coluna nula = conjuração pela tabela da classe. */
+    @Converter
+    static class Casting extends JsonColumn<CastingSheet> {
+        Casting() {
+            super(new TypeReference<>() { });
+        }
+
+        @Override
+        public String convertToDatabaseColumn(CastingSheet value) {
+            return value == null ? null : super.convertToDatabaseColumn(value);
+        }
+
+        @Override
+        public CastingSheet convertToEntityAttribute(String value) {
+            return value == null ? null : super.convertToEntityAttribute(value);
+        }
+    }
+
     /** Coluna nula = turno ainda sem gastos. */
     @Converter
     static class Use extends JsonColumn<TurnUse> {

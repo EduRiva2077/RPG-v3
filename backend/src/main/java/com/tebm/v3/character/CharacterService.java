@@ -1,5 +1,11 @@
 package com.tebm.v3.character;
 
+import java.util.Objects;
+import java.util.Comparator;
+import com.tebm.v3.homebrew.CustomPower;
+import com.tebm.v3.character.CharacterDtos.SheetFeature;
+import com.tebm.v3.character.CharacterDtos.ClassChoice;
+import com.tebm.v3.action.Powers;
 import com.tebm.v3.action.Attacks;
 import com.tebm.v3.asset.AssetService;
 import com.tebm.v3.campaign.CampaignService;
@@ -17,7 +23,6 @@ import com.tebm.v3.character.CharacterDtos.SlotResponse;
 import com.tebm.v3.common.NotFoundException;
 import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.compendium.Compendium;
-import com.tebm.v3.compendium.Compendium.Feature;
 import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.compendium.Weapon;
 import com.tebm.v3.homebrew.Arsenal;
@@ -53,19 +58,21 @@ public class CharacterService {
     private final CampaignService campaigns;
     private final Arsenal arsenal;
     private final Attacks attacks;
+    private final Powers powers;
     private final Compendium compendium;
     private final TokenRepository tokens;
     private final TokenService tokenService;
     private final SceneRepository scenes;
     private final AssetService assets;
 
-    CharacterService(CharacterRepository characters, CampaignService campaigns, Arsenal arsenal, Attacks attacks,
+    CharacterService(CharacterRepository characters, CampaignService campaigns, Arsenal arsenal, Attacks attacks, Powers powers,
                      Compendium compendium, TokenRepository tokens, TokenService tokenService, SceneRepository scenes,
                      AssetService assets) {
         this.characters = characters;
         this.campaigns = campaigns;
         this.arsenal = arsenal;
         this.attacks = attacks;
+        this.powers = powers;
         this.compendium = compendium;
         this.tokens = tokens;
         this.tokenService = tokenService;
@@ -112,16 +119,22 @@ public class CharacterService {
         CharacterSheet s = r.sheet();
         int level = r.level();
         HomebrewResponse forge = arsenal.list(campaignId);
+        List<ClassLevel> classes = s.classes(level);
         int constitution = s.abilities().modifier("CON");
-        int die = hitDie(s);
+        int hitPoints = classes.isEmpty() ? 8 + constitution + (level - 1) * Math.max(1, 5 + constitution)
+                : classes.getFirst().characterClass().hitDie() / 2 - 1; // o 1º nível dá o dado cheio
+        for (ClassLevel c : classes) {
+            hitPoints += c.level() * Math.max(1, c.characterClass().hitDie() / 2 + 1 + constitution + extraHitPoints(s, c.characterClass()));
+        }
         return new SheetCheck(derived(PlayerCharacter.create(campaignId, s, level, r.experience())),
-                Math.max(1, die + constitution + (level - 1) * Math.max(1, die / 2 + 1 + constitution)),
+                Math.max(1, hitPoints),
                 CharacterRules.violations(s, level, arsenal),
                 refusals(Stream.concat(compendium.weapons().stream(), forge.weapons().stream()), Weapon::id,
                         w -> CharacterRules.weaponRefusal(s, w)),
                 refusals(Stream.concat(compendium.spells().stream(), forge.spells().stream()), Spell::id,
                         x -> CharacterRules.spellRefusal(s, level, x)),
-                refusals(forge.attacks().stream(), CustomAttack::id, a -> CharacterRules.attackRefusal(s, level, a)));
+                refusals(forge.attacks().stream(), CustomAttack::id, a -> CharacterRules.attackRefusal(s, level, a)),
+                refusals(forge.powers().stream(), CustomPower::id, p -> CharacterRules.powerRefusal(s, level, p)));
     }
 
     private static <T> Map<String, String> refusals(Stream<T> items, Function<T, String> id, Function<T, String> refusal) {
@@ -161,21 +174,51 @@ public class CharacterService {
             tokenService.remove(from, old);
             tokens.flush(); // character_id é único: o token antigo sai antes de o novo entrar
         });
-        tokenService.place(scene, Token.of(sceneId, c.getId(), tokenSheet(c, false, null), c.getVitals()), r.x(), r.y());
+        tokenService.place(scene, Token.of(sceneId, c.getId(), tokenSheet(c, false, null),
+                CharacterRules.casting(c.getSheet(), c.getLevel()), c.getVitals()), r.x(), r.y());
     }
 
     @Transactional(readOnly = true)
-    public LevelUpPreview levelUpPreview(UUID id) {
+    public LevelUpPreview levelUpPreview(UUID id, CharacterClass chosen) {
         PlayerCharacter c = characters.require(id);
         int level = nextLevel(c);
         CharacterSheet s = c.getSheet();
-        CharacterClass type = s.characterClass();
-        List<Feature> features = type == null ? List.of()
-                : compendium.features(type).stream().filter(f -> f.level() == level).toList();
-        int die = hitDie(s);
-        return new LevelUpPreview(level, die, die / 2 + 1, s.abilities().modifier("CON"),
-                type != null && type.increasesAbilityAt(level), CharacterClass.proficiencyBonus(level),
-                CharacterRules.attacksPerAction(s, level), slots(s, level), features);
+        CharacterClass type = chosen == null ? s.characterClass() : chosen;
+        int classLevel = type == null ? level : s.levelIn(type, c.getLevel()) + 1;
+        CharacterSheet next = type == null ? s : s.leveled(s.abilities(), s.maxHitPoints(), type, null);
+        String subclass = type == null ? null : subclassOf(next, level, type);
+        int die = type == null ? 8 : type.hitDie();
+        return new LevelUpPreview(level, type, classLevel, s.characterClass() == null ? List.of() : choices(s, c.getLevel()),
+                subclass != null || type == null ? List.of() : Arrays.stream(Subclass.values())
+                        .filter(x -> x.characterClass() == type).map(Subclass::label).toList(),
+                die, die / 2 + 1, s.abilities().modifier("CON") + extraHitPoints(s, type),
+                type != null && type.increasesAbilityAt(classLevel), CharacterClass.proficiencyBonus(level),
+                CharacterRules.attacksPerAction(next, level), slots(next, level),
+                type == null ? List.of() : features(type, subclass).filter(f -> f.level() == classLevel).toList());
+    }
+
+    /** Quem já tem uma classe pode somar outra se as habilidades permitirem as duas. */
+    private static List<ClassChoice> choices(CharacterSheet s, int level) {
+        String own = s.classes(level).stream().map(c -> c.characterClass().multiclassRefusal(s.abilities()))
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        return Arrays.stream(CharacterClass.values()).map(c -> {
+            int current = s.levelIn(c, level);
+            String refusal = current > 0 ? null : own != null ? own : c.multiclassRefusal(s.abilities());
+            return new ClassChoice(c, c.label(), current, refusal);
+        }).sorted(Comparator.comparingInt(ClassChoice::level).reversed()).toList();
+    }
+
+    private static String subclassOf(CharacterSheet s, int level, CharacterClass type) {
+        String subclass = s.classes(level).stream().filter(c -> c.characterClass() == type).map(ClassLevel::subclass)
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        return subclass == null || subclass.isBlank() ? null : subclass;
+    }
+
+    /** PV por nível além do dado e da Constituição: anão da colina e Linhagem Dracônica. */
+    private static int extraHitPoints(CharacterSheet s, CharacterClass type) {
+        boolean draconic = type == CharacterClass.FEITICEIRO && s.classes(Experience.MAX_LEVEL).stream()
+                .anyMatch(c -> c.known() == Subclass.DRACONICA);
+        return (s.race() == Race.ANAO_DA_COLINA ? 1 : 0) + (draconic ? 1 : 0);
     }
 
     @Transactional
@@ -183,14 +226,24 @@ public class CharacterService {
         PlayerCharacter c = characters.require(id);
         int level = nextLevel(c);
         CharacterSheet s = c.getSheet();
-        int die = hitDie(s);
+        CharacterClass type = r.characterClass() == null ? s.characterClass() : r.characterClass();
+        if (type != s.characterClass()) {
+            if (s.characterClass() == null) {
+                throw new RuleViolationException("Escolha a classe principal na ficha primeiro.");
+            }
+            choices(s, c.getLevel()).stream().filter(x -> x.id() == type && x.refusal() != null).findFirst().ifPresent(x -> {
+                throw new RuleViolationException(x.refusal() + ".");
+            });
+        }
+        int classLevel = type == null ? level : s.levelIn(type, c.getLevel()) + 1;
+        int die = type == null ? 8 : type.hitDie();
         if (r.hitDie() != null && r.hitDie() > die) {
             throw new RuleViolationException("O dado de vida é um d" + die + ".");
         }
         Map<String, Integer> increases = r.increases() == null ? Map.of() : r.increases();
         if (!increases.isEmpty()) {
-            if (s.characterClass() == null || !s.characterClass().increasesAbilityAt(level)) {
-                throw new RuleViolationException("O " + level + "º nível não aumenta habilidades.");
+            if (type == null || !type.increasesAbilityAt(classLevel)) {
+                throw new RuleViolationException("O " + classLevel + "º nível não aumenta habilidades.");
             }
             if (!ABILITIES.containsAll(increases.keySet()) || increases.values().stream().mapToInt(i -> i).sum() != 2) {
                 throw new RuleViolationException("Distribua exatamente 2 pontos de habilidade.");
@@ -205,8 +258,9 @@ public class CharacterService {
         int constitution = abilities.modifier("CON");
         // Um modificador de CON maior vale para todos os níveis anteriores.
         int retroactive = (constitution - s.abilities().modifier("CON")) * c.getLevel();
-        int gained = Math.max(1, (r.hitDie() == null ? die / 2 + 1 : r.hitDie()) + constitution);
-        c.levelUp(abilities, gained + retroactive);
+        int gained = Math.max(1, (r.hitDie() == null ? die / 2 + 1 : r.hitDie()) + constitution + extraHitPoints(s, type));
+        String subclass = r.subclass() == null || r.subclass().isBlank() ? null : r.subclass().trim();
+        c.levelUp(abilities, gained + retroactive, type, subclass);
         updateToken(c);
         return response(c);
     }
@@ -229,10 +283,6 @@ public class CharacterService {
         return c.getLevel() + 1;
     }
 
-    private static int hitDie(CharacterSheet s) {
-        return s.characterClass() == null ? 8 : s.characterClass().hitDie();
-    }
-
     private static AbilityScores increased(AbilityScores a, Map<String, Integer> by) {
         return new AbilityScores(a.strength() + by.getOrDefault("FOR", 0), a.dexterity() + by.getOrDefault("DES", 0),
                 a.constitution() + by.getOrDefault("CON", 0), a.intelligence() + by.getOrDefault("INT", 0),
@@ -240,24 +290,25 @@ public class CharacterService {
     }
 
     private void updateToken(PlayerCharacter c) {
-        tokens.findByCharacterId(c.getId()).ifPresent(t -> t.follow(tokenSheet(c, t.isHidden(), t.getInitiative())));
+        tokens.findByCharacterId(c.getId()).ifPresent(t -> t.follow(tokenSheet(c, t.isHidden(), t.getInitiative()),
+                CharacterRules.casting(c.getSheet(), c.getLevel())));
     }
 
     /** A parte da ficha que o mapa precisa. */
     private static TokenRequest tokenSheet(PlayerCharacter c, boolean hidden, Integer initiative) {
         CharacterSheet s = c.getSheet();
         String subtitle = String.join(", ", Stream.of(s.race() == Race.OUTRA ? null : s.race().label(),
-                        (s.characterClass() == null ? "Nível" : s.characterClass().label()) + " " + c.getLevel())
+                        CharacterRules.classLabel(s, c.getLevel()))
                 .filter(x -> x != null).toList());
         return new TokenRequest(s.name(), subtitle, TokenKind.PLAYER, s.size(), s.icon(), s.imageAssetId(), hidden,
                 s.maxHitPoints(), CharacterRules.armorClass(s), CharacterRules.speedM(s, c.getLevel()), initiative, s.abilities(),
-                s.notes(), c.getLevel(), s.characterClass(), null, Map.of(), List.of(), s.weapons(), s.spells(), 0);
+                s.notes(), c.getLevel(), s.characterClass(), null, Map.of(), List.of(), s.weapons(), s.spells(), 0, s.defenses());
     }
 
     private static List<SlotResponse> slots(CharacterSheet s, int level) {
-        int[] slots = s.characterClass() == null ? new int[0] : s.characterClass().slots(level);
-        return IntStream.range(0, slots.length).filter(i -> slots[i] > 0)
-                .mapToObj(i -> new SlotResponse(i + 1, slots[i])).toList();
+        List<Integer> slots = CharacterRules.casting(s, level).slots();
+        return IntStream.range(0, slots.size()).filter(i -> slots.get(i) > 0)
+                .mapToObj(i -> new SlotResponse(i + 1, slots.get(i))).toList();
     }
 
     private CharacterResponse response(PlayerCharacter c) {
@@ -277,24 +328,32 @@ public class CharacterService {
         int level = c.getLevel();
         CharacterClass type = s.characterClass();
         int proficiency = CharacterClass.proficiencyBonus(level);
-        String casting = type == null ? null : type.spellAbility();
+        String casting = CharacterRules.spellAbility(s, level, null);
         Integer spellBonus = casting == null ? null : Integer.valueOf(s.abilities().modifier(casting) + proficiency);
         return new Derived(CharacterRules.armorClass(s), CharacterRules.speedM(s, level), proficiency,
                 s.abilities().modifier("DES"), 10 + CharacterRules.skillBonus(s, level, Skill.PERCEPCAO),
-                CharacterRules.attacksPerAction(s, level), level + "d" + hitDie(s), CharacterRules.kiMax(s, level),
+                CharacterRules.attacksPerAction(s, level), CharacterRules.hitDice(s, level), CharacterRules.kiMax(s, level),
                 ABILITIES.stream().map(a -> new SaveResponse(a, s.abilities().score(a), s.abilities().modifier(a),
                         s.abilities().modifier(a) + (type != null && type.saves().contains(a) ? proficiency : 0))).toList(),
                 Arrays.stream(Skill.values()).map(k -> new SkillResponse(k, k.label(), k.ability(),
                         CharacterRules.skillBonus(s, level, k))).toList(),
                 attacks.of(c), casting, spellBonus == null ? null : Integer.valueOf(8 + spellBonus), spellBonus, slots(s, level),
-                CharacterRules.preparedLimit(s, level));
+                CharacterRules.preparedLimit(s, level), s.classes(level), powers.of(c));
     }
 
     @Transactional(readOnly = true)
-    public List<Feature> features(UUID id) {
+    public List<SheetFeature> features(UUID id) {
         PlayerCharacter c = characters.require(id);
-        CharacterClass type = c.getSheet().characterClass();
-        return type == null ? List.of()
-                : compendium.features(type).stream().filter(f -> f.level() <= c.getLevel()).toList();
+        return c.getSheet().classes(c.getLevel()).stream().flatMap(x -> features(x.characterClass(), x.subclass())
+                .filter(f -> f.level() <= x.level())).toList();
+    }
+
+    /** As da classe, as da subclasse escolhida e, para o bruxo, as invocações. */
+    private Stream<SheetFeature> features(CharacterClass type, String subclass) {
+        Subclass known = Subclass.find(type, subclass);
+        return compendium.features(type).stream()
+                .filter(f -> f.subclass() == null || f.subclass().equals(Compendium.INVOCATIONS)
+                        || (known != null && f.subclass().equals(known.label())))
+                .map(f -> new SheetFeature(f.subclass() == null ? type.label() : f.subclass(), f.level(), f.title(), f.text(), f.page()));
     }
 }

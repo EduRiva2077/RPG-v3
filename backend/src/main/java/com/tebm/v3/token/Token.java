@@ -1,5 +1,6 @@
 package com.tebm.v3.token;
 
+import com.tebm.v3.power.Pool;
 import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import jakarta.persistence.Column;
@@ -13,8 +14,11 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -161,6 +165,28 @@ public class Token {
     @Column(name = "experience_awarded", nullable = false)
     private boolean experienceAwarded;
 
+    @Convert(converter = TokenColumns.Defense.class)
+    @Column(columnDefinition = "text")
+    private Defenses defenses = Defenses.NONE;
+
+    /** 0 a 6; o sexto nível mata. */
+    @Column(nullable = false)
+    private int exhaustion;
+
+    /** Usos gastos por reserva de poder (id de power.Pool). */
+    @Convert(converter = TokenColumns.Bonuses.class)
+    @Column(name = "resources_used", nullable = false, columnDefinition = "text")
+    private Map<String, Integer> resourcesUsed = Map.of();
+
+    @Convert(converter = TokenColumns.Effects.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<ActiveEffect> effects = List.of();
+
+    /** Vem da ficha; null para criaturas e tokens antigos, que usam a tabela da classe. */
+    @Convert(converter = TokenColumns.Casting.class)
+    @Column(columnDefinition = "text")
+    private CastingSheet casting;
+
     protected Token() {
     }
 
@@ -175,22 +201,24 @@ public class Token {
     }
 
     /** Coloca em cena um personagem com ficha; vitals é como ele saiu do último mapa (null = descansado). */
-    public static Token of(UUID sceneId, UUID characterId, TokenRequest sheet, TokenState vitals) {
+    public static Token of(UUID sceneId, UUID characterId, TokenRequest sheet, CastingSheet casting, TokenState vitals) {
         Token token = create(sceneId, sheet);
         token.characterId = characterId;
+        token.casting = casting;
         if (vitals != null) {
             token.restore(vitals);
         }
-        token.beginTurn();
+        token.resetTurn();
         return token;
     }
 
     /** A ficha mudou: PV ganhos no máximo também entram nos atuais. */
-    public void follow(TokenRequest sheet) {
+    public void follow(TokenRequest sheet, CastingSheet casting) {
+        this.casting = casting;
         int gained = Math.max(0, sheet.maxHitPoints() - maxHitPoints);
         edit(sheet);
         if (hitPoints > 0) {
-            hitPoints += gained;
+            hitPoints = Math.min(getMaxHitPoints(), hitPoints + gained);
         }
     }
 
@@ -208,7 +236,7 @@ public class Token {
         imageAssetId = r.imageAssetId();
         hidden = r.hidden();
         maxHitPoints = r.maxHitPoints();
-        hitPoints = Math.min(hitPoints, maxHitPoints);
+        hitPoints = Math.min(hitPoints, getMaxHitPoints());
         armorClass = r.armorClass();
         speedM = r.speedM();
         initiative = r.initiative();
@@ -223,6 +251,7 @@ public class Token {
         weapons = r.weapons() == null ? List.of() : List.copyOf(r.weapons());
         spells = r.spells() == null ? List.of() : List.copyOf(r.spells());
         experiencePoints = r.experiencePoints();
+        defenses = r.defenses() == null ? Defenses.NONE : r.defenses();
     }
 
     /** O mesmo personagem em outra cena, com PV, espaços de magia e condições de agora. */
@@ -249,20 +278,26 @@ public class Token {
         copy.attacks = attacks;
         copy.weapons = weapons;
         copy.spells = spells;
+        copy.defenses = defenses;
+        copy.casting = casting;
         copy.restore(state());
-        copy.beginTurn();
+        copy.resetTurn();
         return copy;
     }
 
     public TokenState state() {
         return new TokenState(id, x, y, hitPoints, movementUsedM, extraMovementM, stance, conditions, slotsUsed,
-                deathSuccesses, deathFailures, concentration, concentrationDc, temporaryHitPoints, kiUsed, turnUse);
+                deathSuccesses, deathFailures, concentration, concentrationDc, temporaryHitPoints, kiUsed, turnUse,
+                exhaustion, resourcesUsed, effects);
     }
 
     public void restore(TokenState s) {
         x = s.x();
         y = s.y();
-        hitPoints = Math.min(maxHitPoints, s.hitPoints());
+        exhaustion = s.exhaustion();
+        resourcesUsed = s.resourcesUsed() == null ? Map.of() : Map.copyOf(s.resourcesUsed());
+        effects = s.effects() == null ? List.of() : List.copyOf(s.effects());
+        hitPoints = Math.min(getMaxHitPoints(), s.hitPoints());
         movementUsedM = s.movementUsedM();
         extraMovementM = s.extraMovementM();
         stance = s.stance();
@@ -277,7 +312,13 @@ public class Token {
         turnUse = s.turnUse() == null ? TurnUse.FRESH : s.turnUse();
     }
 
+    /** Começa o turno em combate: os efeitos contam uma rodada a menos. */
     public void beginTurn() {
+        resetTurn();
+        effects = effects.stream().map(ActiveEffect::tick).filter(Objects::nonNull).toList();
+    }
+
+    private void resetTurn() {
         movementUsedM = 0;
         extraMovementM = 0;
         stance = null;
@@ -286,11 +327,75 @@ public class Token {
 
     /** Disparada: soma o deslocamento mais uma vez neste turno. */
     public void dash() {
-        extraMovementM += speedM;
+        extraMovementM += currentSpeedM();
     }
 
     public double movementAllowanceM() {
-        return speedM + extraMovementM;
+        return currentSpeedM() + extraMovementM;
+    }
+
+    /** Deslocamento com efeitos e exaustão: metade no 2º nível, zero no 5º. */
+    public double currentSpeedM() {
+        double speed = Math.max(0, speedM + effects.stream().mapToDouble(ActiveEffect::speedBonusM).sum());
+        return exhaustion >= 5 ? 0 : exhaustion >= 2 ? speed / 2 : speed;
+    }
+
+    public int currentArmorClass() {
+        return armorClass + effects.stream().mapToInt(ActiveEffect::armorBonus).sum();
+    }
+
+    /** O 4º nível de exaustão corta os PV máximos pela metade; o 6º mata. */
+    public void setExhaustion(int level) {
+        exhaustion = Math.max(0, Math.min(6, level));
+        hitPoints = exhaustion == 6 ? 0 : Math.min(hitPoints, getMaxHitPoints());
+        if (exhaustion == 6) {
+            deathFailures = 3;
+            stopConcentrating();
+        }
+    }
+
+    /** Um efeito com o mesmo nome recomeça em vez de se acumular. */
+    public void addEffect(ActiveEffect effect) {
+        List<ActiveEffect> next = new ArrayList<>(effects.stream().filter(e -> !e.name().equals(effect.name())).toList());
+        next.add(effect.start());
+        effects = List.copyOf(next);
+        if (effect.blocksSpells()) {
+            stopConcentrating();
+        }
+    }
+
+    public void removeEffect(String id) {
+        effects = effects.stream().filter(e -> !id.equals(e.id())).toList();
+    }
+
+    /** Efeitos que valem para um ataque só. */
+    public void attacked() {
+        effects = effects.stream().filter(e -> !e.once()).toList();
+    }
+
+    /** Defesas próprias mais as dos efeitos ativos. */
+    public Defenses currentDefenses() {
+        Defenses all = defenses;
+        for (ActiveEffect e : effects) {
+            all = e.resist().isEmpty() ? all : all.withResistance(e.resist());
+        }
+        // Petrificado: resistência a todo dano.
+        return conditions.contains(Condition.PETRIFICADO) ? all.withResistance(Defenses.TYPES) : all;
+    }
+
+    public int resourceUsed(String pool) {
+        return Pool.KI.equals(pool) ? kiUsed : resourcesUsed.getOrDefault(pool, 0);
+    }
+
+    public void setResourceUsed(String pool, int used) {
+        if (Pool.KI.equals(pool)) {
+            kiUsed = Math.max(0, used);
+            return;
+        }
+        Map<String, Integer> next = new HashMap<>(resourcesUsed);
+        next.put(pool, Math.max(0, used));
+        next.values().removeIf(n -> n == 0);
+        resourcesUsed = Map.copyOf(next);
     }
 
     public void takeStance(Stance stance) {
@@ -321,15 +426,15 @@ public class Token {
     }
 
     public void heal(int amount) {
-        if (amount > 0) {
-            hitPoints = Math.min(maxHitPoints, hitPoints + amount);
+        if (amount > 0 && exhaustion < 6) {
+            hitPoints = Math.min(getMaxHitPoints(), hitPoints + amount);
             deathSuccesses = 0;
             deathFailures = 0;
         }
     }
 
     public boolean isDead() {
-        return hitPoints == 0 && (kind != TokenKind.PLAYER || deathFailures >= 3);
+        return hitPoints == 0 && (kind != TokenKind.PLAYER || deathFailures >= 3 || exhaustion == 6);
     }
 
     public boolean isStable() {
@@ -361,6 +466,9 @@ public class Token {
     }
 
     public int slotsMax(int spellLevel) {
+        if (casting != null) {
+            return casting.slots().get(spellLevel - 1);
+        }
         return characterClass == null ? 0 : characterClass.slots(level)[spellLevel - 1];
     }
 
@@ -378,18 +486,30 @@ public class Token {
 
     /** Descanso longo: PV e espaços de magia de volta. */
     public void longRest() {
-        if (!isDead()) {
-            heal(maxHitPoints);
+        if (isDead()) {
+            return;
         }
+        exhaustion = Math.max(0, exhaustion - 1);
+        heal(maxHitPoints);
+        resourcesUsed = Map.of();
+        effects = List.of();
         slotsUsed = List.of();
         kiUsed = 0;
         temporaryHitPoints = 0;
         stopConcentrating();
     }
 
-    /** Descanso curto: chi do monge e espaços do bruxo. Os dados de vida entram como cura. */
-    public void shortRest() {
+    /** Descanso curto: chi, espaços do bruxo e as reservas recovered. Os dados de vida entram como cura. */
+    public void shortRest(Collection<String> recovered) {
         kiUsed = 0;
+        recovered.forEach(pool -> setResourceUsed(pool, 0));
+        effects = effects.stream().filter(e -> e.rounds() == null).toList();
+        if (casting != null) {
+            if (casting.pactSlots() > 0) {
+                setSlotsUsed(casting.pactLevel(), slotsUsed(casting.pactLevel()) - casting.pactSlots());
+            }
+            return;
+        }
         if (characterClass == CharacterClass.BRUXO) {
             slotsUsed = List.of();
         }
@@ -408,8 +528,8 @@ public class Token {
         this.turnUse = turnUse;
     }
 
-    public void awardExperience() {
-        experienceAwarded = true;
+    public void setExperienceAwarded(boolean awarded) {
+        experienceAwarded = awarded;
     }
 
     /** Inimigo derrotado cujo XP ninguém recebeu ainda. */
@@ -418,16 +538,20 @@ public class Token {
     }
 
     public int saveBonus(String ability) {
+        int effect = effects.stream().mapToInt(ActiveEffect::saveBonus).sum();
         Integer ready = saveBonuses.get(ability);
         if (ready != null) {
-            return ready;
+            return ready + effect;
         }
         boolean proficient = characterClass != null && characterClass.saves().contains(ability);
-        return abilities.modifier(ability) + (proficient ? proficiencyBonus : 0);
+        return abilities.modifier(ability) + (proficient ? proficiencyBonus : 0) + effect;
     }
 
     /** Habilidade de conjuração: a da classe ou, para criaturas, a mental mais alta. */
     public String spellAbility() {
+        if (casting != null && casting.ability() != null) {
+            return casting.ability();
+        }
         if (characterClass != null && characterClass.spellAbility() != null) {
             return characterClass.spellAbility();
         }
@@ -441,7 +565,11 @@ public class Token {
     }
 
     public int spellAttackBonus() {
-        return abilities.modifier(spellAbility()) + proficiencyBonus;
+        return spellAttackBonus(spellAbility());
+    }
+
+    public int spellAttackBonus(String ability) {
+        return abilities.modifier(ability) + proficiencyBonus;
     }
 
     public int spellSaveDc() {
@@ -543,7 +671,24 @@ public class Token {
     }
 
     public int getMaxHitPoints() {
+        return exhaustion >= 4 ? Math.max(1, maxHitPoints / 2) : maxHitPoints;
+    }
+
+    /** O valor da ficha, sem exaustão. */
+    public int getSheetHitPoints() {
         return maxHitPoints;
+    }
+
+    public Defenses getDefenses() {
+        return defenses;
+    }
+
+    public int getExhaustion() {
+        return exhaustion;
+    }
+
+    public List<ActiveEffect> getEffects() {
+        return effects;
     }
 
     public int getArmorClass() {
