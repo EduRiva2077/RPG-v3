@@ -31,7 +31,7 @@
         }
       } @else {
         <button type="button" class="btn primary" [disabled]="!b.tokens.length" (click)="rollingInitiative.set(true)">Iniciar combate</button>
-        @if (spoils()) { <button type="button" class="btn" (click)="givingExperience.set(true)">Dividir XP</button> }
+        @if (spoils() || (master() && b.scene.experienceAwarded)) { <button type="button" class="btn" (click)="givingExperience.set(true)">{{ spoils() ? 'Dividir XP' : 'XP entregue' }}</button> }
       }
       <button type="button" class="btn quiet" [disabled]="!b.canUndo || store.busy()" title="Ctrl+Z" (click)="store.undo()">Desfazer</button>
       <button type="button" class="btn quiet" [class.on]="side() === 'chronicle'" [attr.aria-expanded]="side() === 'chronicle'" (click)="toggleSide('chronicle')">Crônica</button>

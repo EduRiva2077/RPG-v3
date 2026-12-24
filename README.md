@@ -7,6 +7,7 @@
 | Camada     | Tecnologia                      |
 |------------|---------------------------------|
 | Frontend   | Angular 19.2 (SPA, SCSS)        |
+| Mesa 3D    | Three.js (MIT), sob demanda     |
 | Backend    | Spring Boot 3.4 / Java 21       |
 | Banco      | PostgreSQL 17                   |
 | Migrations | Flyway                          |
@@ -26,13 +27,16 @@ docker compose up --build
 ## Usar a mesa
 
 1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa).
-2. Na campanha, crie as fichas em **Personagens** e, se quiser, armas, magias e ataques próprios na **Forja**.
+2. Na campanha, crie as fichas em **Personagens** e, se quiser, armas, magias, ataques e poderes próprios na **Forja**.
 3. No **modo Mestre**, coloque os personagens no mapa e os inimigos do Manual dos Monstros.
 4. Em **Névoa**, cubra o mapa, revele aos poucos e marque terreno difícil arrastando o pincel.
+   Em **Cenário**, erga paredes e coloque portas, tochas, árvores, móveis e ruínas. Parede e porta fechada impedem
+   passagem e visão; durante o jogo, clique na porta para abrir.
 5. **Iniciar combate** pede a iniciativa rolada nos dados físicos e passa para o **modo Jogar**.
 6. **Ação** conduz ataques e magias: escolha, clique no alvo ou na área, digite os dados. O sistema confere
    alcance, vantagem, cobertura, CA, resistências, espaços de magia e concentração.
 7. **Encerrar** o combate divide o XP dos derrotados entre as fichas; quem alcança o próximo nível sobe pela ficha.
+   Entregou errado? **XP entregue**, no modo Mestre, desfaz a última entrega.
 8. **Oráculo** procura nos livros com a página e guarda as decisões do Mestre para a campanha.
    É uma busca no texto, não uma IA: quando não acha, diz que não achou.
 
@@ -40,7 +44,18 @@ docker compose up --build
 |----------|------------------------------|----------|--------------------------------|
 | `Espaço` | Alterna Mestre/Jogar         | `F`      | Névoa e terreno                |
 | `Ctrl+Z` | Desfaz a última ação         | `O`      | Oráculo                        |
-| `Esc`    | Cancela o que está em curso  | `Delete` | Remove o token (modo Mestre)   |
+| `Esc`    | Cancela o que está em curso  | `Delete` | Remove o token ou o objeto     |
+| `Q` `E`  | Giram a câmera               | `R`      | Gira o objeto do cenário       |
+
+### Mesa em 3D
+
+Arraste o piso para andar pelo mapa, use a roda para aproximar e o botão direito para girar e inclinar a câmera.
+**Ver tudo** volta ao enquadramento. O botão **3D/2D** troca para a vista de cima, inclusive na tela dos jogadores
+aberta no mesmo navegador; sem WebGL, o sistema passa sozinho para o 2D. Em placa de vídeo fraca, a resolução e as
+sombras caem automaticamente.
+
+As miniaturas e objetos são montados por código em `frontend/src/app/features/table/stage/`, sem modelos de terceiros.
+O brasão escolhe a miniatura (espada, machado, arco, cajado, lua, fera, esqueleto…) e um retrato enviado vira um cartão em pé.
 
 ### Notebook com monitor ultrawide
 
@@ -62,8 +77,12 @@ arma, Ação Ardilosa e tempo de conjuração. Criaturas sem ficha não são cob
 ### Regras
 
 Ao iniciar, o backend lê os textos em `docs/rules/source`: magias, monstros, armas e o Livro do Jogador em seções.
-Ficam de fora do cálculo automático (o Mestre decide): resistências e imunidades a dano, níveis de exaustão,
-fúria, características de subclasse, multiclasse e o texto livre de cada magia.
+O sistema aplica resistências, imunidades e vulnerabilidades, exaustão, efeitos temporários (fúria, bênção…),
+multiclasse e os poderes de classe e subclasse com seus usos por descanso. Em cada caso o Mestre pode trocar o
+resultado: defesas do alvo, vantagem, cobertura, usos gastos e efeitos ativos.
+
+Continua com o Mestre: o texto livre de magias e de vários poderes (o sistema conta o uso e mostra um lembrete),
+formas animais (entram como PV temporários), cobertura dada por objetos e paredes no caminho de magias de área.
 
 Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` no `.env`
 (ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
@@ -99,6 +118,7 @@ mvn spring-boot:run
 cd frontend
 npm install
 npm run dev
+npx ng test --watch=false --browsers=ChromeHeadless3d   # testa também o 3D, sem placa de vídeo
 ```
 
 ## Documentação

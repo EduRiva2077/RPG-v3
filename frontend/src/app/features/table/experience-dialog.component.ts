@@ -26,7 +26,7 @@ import { Board } from '../../core/models';
       } @else if (spoils()) {
         @let s = spoils()!;
         <form (ngSubmit)="give()">
-          @if (s.foes.length) { <p class="muted">@for (f of s.foes; track f.tokenId) {{{ f.name }} ({{ num(f.experience) }}){{ $last ? '' : ', ' }}}</p> }
+          @if (!s.foes.length) { <p class="muted">Nenhum derrotado novo. Você ainda pode dar XP por outros feitos.</p> } @else { <p class="muted">@for (f of s.foes; track f.tokenId) {{{ f.name }} ({{ num(f.experience) }}){{ $last ? '' : ', ' }}}</p> }
           @if (s.lastAward) {
             <p class="last"><span class="muted">Última entrega: {{ s.lastAward }}</span>
               <button type="button" class="btn quiet" [disabled]="busy()" (click)="undo()">Desfazer entrega</button></p>

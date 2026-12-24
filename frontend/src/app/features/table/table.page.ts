@@ -207,9 +207,11 @@ export class TablePage implements OnInit {
     }
   }
 
-  paint(cells: number[] | null, id = this.activeBrush()!.id): void {
-    const { layer, on } = BRUSHES.find((b) => b.id === id)!;
-    this.store.run((api, scene) => api.paint(scene, layer, on, cells));
+  paint(cells: number[] | null, id = this.activeBrush()?.id): void {
+    const brush = BRUSHES.find((b) => b.id === id);
+    if (brush) {
+      this.store.run((api, scene) => api.paint(scene, brush.layer, brush.on, cells));
+    }
   }
 
   private emptyHands(): void {
@@ -245,8 +247,11 @@ export class TablePage implements OnInit {
   }
 
   placeProp(at: { x: number; y: number }): void {
-    const p = this.placing()!;
-    this.store.run((api, scene) => api.addProp(scene, { ...p, ...at, open: false }));
+    const p = this.placing();
+    // Um clique pode chegar no mapa logo depois de o objeto ser largado.
+    if (p) {
+      this.store.run((api, scene) => api.addProp(scene, { ...p, ...at, open: false }));
+    }
   }
 
   moveProp({ id, x, y }: { id: string; x: number; y: number }): void {

@@ -274,6 +274,11 @@ public final class ClassPowers {
             return;
         }
         Pool ki = new Pool(Pool.KI, "Chi", level, Rest.SHORT);
+        add(power("defesa-paciente", "Defesa Paciente", "Monge", BONUS).pool(ki)
+                .effect(ActiveEffect.named("Defesa Paciente").rounds(1).attackedBy(Edge.DISADVANTAGE))
+                .note("Esquivar como ação bônus, com vantagem em resistências de DES."));
+        add(power("passo-vento", "Passo do Vento", "Monge", BONUS).pool(ki)
+                .note("Disparada ou Desengajar como ação bônus: use Liberar outra ação. O salto dobra neste turno."));
         if (level >= 5) {
             add(power("atordoante", "Ataque Atordoante", "Monge", FREE).pool(ki).one(1.5).save("CON", dc("SAB"))
                     .condition(Condition.ATORDOADO).note("Depois de acertar corpo a corpo; dura até o fim do seu próximo turno."));

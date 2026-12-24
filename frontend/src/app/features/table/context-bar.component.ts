@@ -129,7 +129,8 @@ import { EffectFormComponent } from '../../core/effect-form.component';
     .exhaustion .btn { min-width: 2.5rem; padding-inline: .5rem; }
     .effects { display: grid; width: min(34rem, 100%); max-height: 60vh; overflow: auto; }
     .effects p { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
-    .effects small { display: block; }
+    .effects p .muted { margin-left: .35rem; }
+    .effects small { margin: 0 !important; display: block; }
     .effects form { display: grid; gap: .7rem; }
   `,
 })

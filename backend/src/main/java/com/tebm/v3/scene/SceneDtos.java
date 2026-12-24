@@ -61,6 +61,7 @@ public final class SceneDtos {
             String walls,
             List<Prop> props,
             boolean presented,
+            /* Há uma entrega de XP que ainda pode ser desfeita */ boolean experienceAwarded,
             int round,
             UUID activeTokenId
     ) {
@@ -68,7 +69,7 @@ public final class SceneDtos {
             return new SceneResponse(s.getId(), s.getCampaignId(), s.getName(), s.getMapAssetId(), s.getTerrain(),
                     s.getWidthM(), s.getHeightM(), s.isGridEnabled(), s.isFogEnabled(), s.columns(),
                     s.rows(), s.getRevealed().encode(), s.getDifficult().encode(),
-                    s.getWalls().encode(), s.getProps(), presented, s.getRound(), s.getActiveTokenId());
+                    s.getWalls().encode(), s.getProps(), presented, s.getLastAward() != null, s.getRound(), s.getActiveTokenId());
         }
     }
 }

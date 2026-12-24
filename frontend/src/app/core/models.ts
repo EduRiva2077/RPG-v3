@@ -31,6 +31,7 @@ export interface Scene extends SceneRequest {
   walls: string;
   props: Prop[];
   presented: boolean;
+  experienceAwarded: boolean;
   round: number;
   activeTokenId: string | null;
 }

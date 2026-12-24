@@ -122,7 +122,7 @@
                 <select name="precovery" [disabled]="!power.uses" [(ngModel)]="power.recovery"><option value="SHORT">Curto</option><option value="LONG">Longo</option></select></label>
               <label class="field"><span>Alvos</span>
                 <select name="ptargets" [(ngModel)]="power.targets"><option value="SELF">Só quem usa</option><option value="ONE">Uma criatura</option><option value="MANY">Várias criaturas</option></select></label>
-              <label class="field"><span>Alcance (m)</span><input type="number" name="prange" min="1.5" max="500" step="any" placeholder="Sem limite" [disabled]="power.targets === 'SELF'" [(ngModel)]="power.rangeM" /></label>
+              <label class="field"><span>Alcance (m)</span><input type="number" name="prange" min="1.5" max="500" step="any" [required]="power.targets !== 'SELF'" [disabled]="power.targets === 'SELF'" [(ngModel)]="power.rangeM" /></label>
               <label class="field"><span>Nível mínimo</span><input type="number" name="pmin" required min="1" max="20" [(ngModel)]="power.minLevel" /></label>
             </div>
             <h3>O que faz</h3>
