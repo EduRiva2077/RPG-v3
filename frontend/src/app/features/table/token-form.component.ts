@@ -1,8 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { catchError, map, of } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
+import { Compendium, spellLevel } from '../../core/compendium';
 import { ICONS } from '../../core/icons';
-import { AbilityScores, SIZES, Token, TokenRequest } from '../../core/models';
+import { PickerComponent } from '../../core/picker.component';
+import { AbilityScores, Attack, SIZES, Token, TokenRequest } from '../../core/models';
 
 const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
   { key: 'strength', code: 'FOR' }, { key: 'dexterity', code: 'DES' }, { key: 'constitution', code: 'CON' },
@@ -12,7 +16,7 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
 /** Ficha editável: serve para criar um token e para ajustar um existente. */
 @Component({
   selector: 'tebm-token-form',
-  imports: [FormsModule],
+  imports: [FormsModule, PickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form #f="ngForm" (ngSubmit)="save.emit(value())">
@@ -31,6 +35,15 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
           </select></label>
       </div>
       <div class="two">
+        <label class="field"><span>Classe</span>
+          <select name="characterClass" [(ngModel)]="d.characterClass">
+            <option [ngValue]="null">Sem classe</option>
+            @for (c of classes(); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }
+          </select></label>
+        <label class="field"><span>Nível</span>
+          <input type="number" name="level" required min="0" max="20" [(ngModel)]="d.level" /></label>
+      </div>
+      <div class="two">
         <label class="field"><span>PV máximo</span>
           <input type="number" name="hp" required min="1" max="9999" [(ngModel)]="d.maxHitPoints" /></label>
         <label class="field"><span>CA</span>
@@ -47,6 +60,26 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
             <input type="number" [name]="a.key" required min="1" max="30" [(ngModel)]="d.abilities[a.key]" /></label>
         }
       </fieldset>
+      <tebm-picker label="Armas" placeholder="Espada longa, arco curto…" [options]="weapons()" [value]="picked().weapons"
+                   (valueChange)="pickWeapons($event)" />
+      <tebm-picker label="Magias" placeholder="Bola de fogo, bênção…" [options]="spells()" [value]="picked().spells"
+                   (valueChange)="pickSpells($event)" />
+      <details [open]="picked().attacks.length > 0">
+        <summary>Ataques especiais <span class="muted">armas mágicas, garras, mordidas</span></summary>
+        @for (a of picked().attacks; track $index) {
+          <fieldset class="attack">
+            <label class="field wide"><span>Nome</span><input [name]="'an' + $index" required maxlength="80" [(ngModel)]="a.name" /></label>
+            <label class="field"><span>Bônus</span><input type="number" [name]="'ab' + $index" required min="-10" max="30" [(ngModel)]="a.attackBonus" /></label>
+            <label class="field"><span>Dados</span><input [name]="'ad' + $index" placeholder="1d8" pattern="\\d+d\\d+( \\+ \\d+d\\d+)*" [(ngModel)]="a.dice" /></label>
+            <label class="field"><span>Dano fixo</span><input type="number" [name]="'af' + $index" required min="-10" max="99" [(ngModel)]="a.damageBonus" /></label>
+            <label class="field"><span>Corpo a corpo (m)</span><input type="number" [name]="'ar' + $index" min="0" max="30" step="any" [(ngModel)]="a.reachM" /></label>
+            <label class="field"><span>À distância (m)</span><input type="number" [name]="'ag' + $index" min="0" max="500" step="any" [(ngModel)]="a.rangeM" /></label>
+            <label class="field"><span>Longa (m)</span><input type="number" [name]="'al' + $index" min="0" max="500" step="any" [(ngModel)]="a.longRangeM" /></label>
+            <button type="button" class="btn quiet" (click)="removeAttack($index)">Tirar ataque</button>
+          </fieldset>
+        }
+        <button type="button" class="btn" (click)="addAttack()">Adicionar ataque</button>
+      </details>
       <fieldset>
         <legend class="muted">Brasão</legend>
         <div class="icons">
@@ -75,6 +108,11 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
     fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
     legend { padding: 0 0 .2rem; font-size: .9375rem; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+    summary { cursor: pointer; }
+    details .btn { margin-top: .5rem; }
+    .attack { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; align-items: end; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+    .attack .wide { grid-column: 1 / -1; }
+    .attack .btn { grid-column: 1 / -1; justify-self: start; margin: 0; padding-left: 0; }
     .abilities { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
     .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; }
     .icons label { display: grid; place-items: center; height: 2.6rem; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
@@ -87,6 +125,13 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
 })
 export class TokenFormComponent implements OnInit {
   private readonly api = inject(Api);
+  private readonly compendium = inject(Compendium);
+  readonly classes = toSignal(this.compendium.classes.pipe(catchError(() => of([]))), { initialValue: [] });
+  readonly weapons = toSignal(this.compendium.weapons.pipe(
+    map((all) => all.map((w) => ({ id: w.id, label: w.name, hint: `${w.dice} ${w.damageType}` }))), catchError(() => of([]))), { initialValue: [] });
+  readonly spells = toSignal(this.compendium.spells.pipe(
+    map((all) => all.map((s) => ({ id: s.id, label: s.name, hint: spellLevel(s.level) }))), catchError(() => of([]))), { initialValue: [] });
+  readonly picked = signal<{ weapons: string[]; spells: string[]; attacks: Attack[] }>({ weapons: [], spells: [], attacks: [] });
 
   readonly token = input<Token | null>(null);
   readonly busy = input(false);
@@ -103,6 +148,7 @@ export class TokenFormComponent implements OnInit {
     name: '', subtitle: '', kind: 'PLAYER', size: 'MEDIUM', icon: 'sword', imageAssetId: null, hidden: false,
     maxHitPoints: 10, armorClass: 10, speedM: 9, initiative: null, notes: '',
     abilities: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
+    level: 1, characterClass: null, proficiencyBonus: null, saveBonuses: {}, attacks: [], weapons: [], spells: [],
   };
 
   ngOnInit(): void {
@@ -110,11 +156,38 @@ export class TokenFormComponent implements OnInit {
     if (token) {
       this.d = toRequest(token);
       this.imageAssetId.set(token.imageAssetId);
+      this.picked.set({ weapons: token.weapons, spells: token.spells, attacks: token.attacks.map((a) => ({ ...a })) });
     }
   }
 
   value(): TokenRequest {
-    return { ...this.d, name: this.d.name.trim(), imageAssetId: this.imageAssetId() };
+    const { weapons, spells, attacks } = this.picked();
+    return {
+      ...this.d, name: this.d.name.trim(), imageAssetId: this.imageAssetId(), weapons, spells,
+      attacks: attacks.map((a) => ({
+        ...a, name: a.name.trim(), dice: a.dice?.trim() || null, reachM: a.reachM || null, rangeM: a.rangeM || null,
+        longRangeM: a.longRangeM || null,
+      })),
+    };
+  }
+
+  pickWeapons(weapons: string[]): void {
+    this.picked.update((p) => ({ ...p, weapons }));
+  }
+
+  pickSpells(spells: string[]): void {
+    this.picked.update((p) => ({ ...p, spells }));
+  }
+
+  addAttack(): void {
+    const attack: Attack = {
+      name: '', reachM: 1.5, rangeM: null, longRangeM: null, attackBonus: 0, dice: '1d6', damageBonus: 0, damageType: null,
+    };
+    this.picked.update((p) => ({ ...p, attacks: [...p.attacks, attack] }));
+  }
+
+  removeAttack(index: number): void {
+    this.picked.update((p) => ({ ...p, attacks: p.attacks.filter((_, i) => i !== index) }));
   }
 
   upload(event: Event): void {
@@ -141,8 +214,9 @@ export function toRequest(t: Token): TokenRequest {
   const score = (code: string) => t.abilities.find((a) => a.code === code)!.score;
   return {
     name: t.name, subtitle: t.subtitle, kind: t.kind, size: t.size, icon: t.icon, imageAssetId: t.imageAssetId,
-    hidden: t.hidden, maxHitPoints: t.maxHitPoints, armorClass: t.armorClass, speedM: t.speedM,
-    initiative: t.initiative, notes: t.notes,
+    hidden: t.hidden, maxHitPoints: t.maxHitPoints, armorClass: t.armorClass, speedM: t.baseSpeedM,
+    initiative: t.initiative, notes: t.notes, level: t.level, characterClass: t.characterClass,
+    proficiencyBonus: t.proficiencyBonus, saveBonuses: t.saveBonuses, attacks: t.attacks, weapons: t.weapons, spells: t.spells,
     abilities: {
       strength: score('FOR'), dexterity: score('DES'), constitution: score('CON'),
       intelligence: score('INT'), wisdom: score('SAB'), charisma: score('CAR'),

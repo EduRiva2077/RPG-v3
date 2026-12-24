@@ -3,6 +3,17 @@
 svg { display: block; width: 100%; height: 100%; user-select: none; }
 svg.interactive { touch-action: none; cursor: grab; }
 svg.interactive:active { cursor: grabbing; }
+svg.aiming, svg.aiming .token, svg.aiming:active { cursor: crosshair; }
+
+.rough { fill: none; stroke: #e2b36a; stroke-opacity: .75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.light .rough { stroke: #6d3d12; }
+/* O Mestre enxerga através da névoa; os jogadores não. */
+.fog { fill: #0b0709; }
+.interactive .fog { fill-opacity: .62; }
+.stroke { fill: #ecc9a2; fill-opacity: .45; }
+.stroke[data-tone=dark] { fill: #0b0709; fill-opacity: .8; }
+.area { fill: #e0793a; fill-opacity: .28; stroke: #ffb37a; stroke-width: 3; pointer-events: none; }
+.target { fill: none; stroke: #ffb37a; stroke-width: 4; stroke-dasharray: 9 5; }
 
 .grid { fill: none; stroke: #f3e6dc; stroke-opacity: .24; stroke-width: 1; }
 .light .grid { stroke: #3a2413; stroke-opacity: .3; }
@@ -51,9 +62,10 @@ text {
 .ghost {
   --tone: var(--moon);
   pointer-events: none;
+  &.danger { --tone: #f2b04e; }
   &.blocked { --tone: #ff7484; }
 
-  line { stroke: var(--tone); stroke-width: 3; stroke-dasharray: 8 6; stroke-linecap: round; }
+  polyline { fill: none; stroke: var(--tone); stroke-width: 3; stroke-dasharray: 8 6; stroke-linecap: round; stroke-linejoin: round; }
   circle { fill: var(--tone); fill-opacity: .22; stroke: var(--tone); stroke-width: 2; }
   rect { fill: #120c0f; stroke: var(--tone); }
   text { font-size: 15px; font-weight: 500; }
