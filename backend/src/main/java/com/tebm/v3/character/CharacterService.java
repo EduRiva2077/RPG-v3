@@ -11,13 +11,18 @@ import com.tebm.v3.character.CharacterDtos.LevelUpRequest;
 import com.tebm.v3.character.CharacterDtos.Location;
 import com.tebm.v3.character.CharacterDtos.PlaceRequest;
 import com.tebm.v3.character.CharacterDtos.SaveResponse;
+import com.tebm.v3.character.CharacterDtos.SheetCheck;
 import com.tebm.v3.character.CharacterDtos.SkillResponse;
 import com.tebm.v3.character.CharacterDtos.SlotResponse;
 import com.tebm.v3.common.NotFoundException;
 import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.compendium.Compendium;
 import com.tebm.v3.compendium.Compendium.Feature;
+import com.tebm.v3.compendium.Spell;
+import com.tebm.v3.compendium.Weapon;
 import com.tebm.v3.homebrew.Arsenal;
+import com.tebm.v3.homebrew.CustomAttack;
+import com.tebm.v3.homebrew.HomebrewDtos.HomebrewResponse;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
 import com.tebm.v3.token.AbilityScores;
@@ -30,9 +35,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -98,6 +105,34 @@ public class CharacterService {
         PlayerCharacter c = characters.require(id);
         tokens.findByCharacterId(id).ifPresent(t -> tokenService.remove(scenes.require(t.getSceneId()), t));
         characters.delete(c);
+    }
+
+    @Transactional(readOnly = true)
+    public SheetCheck check(UUID campaignId, CharacterRequest r) {
+        CharacterSheet s = r.sheet();
+        int level = r.level();
+        HomebrewResponse forge = arsenal.list(campaignId);
+        int constitution = s.abilities().modifier("CON");
+        int die = hitDie(s);
+        return new SheetCheck(derived(PlayerCharacter.create(campaignId, s, level, r.experience())),
+                Math.max(1, die + constitution + (level - 1) * Math.max(1, die / 2 + 1 + constitution)),
+                CharacterRules.violations(s, level, arsenal),
+                refusals(Stream.concat(compendium.weapons().stream(), forge.weapons().stream()), Weapon::id,
+                        w -> CharacterRules.weaponRefusal(s, w)),
+                refusals(Stream.concat(compendium.spells().stream(), forge.spells().stream()), Spell::id,
+                        x -> CharacterRules.spellRefusal(s, level, x)),
+                refusals(forge.attacks().stream(), CustomAttack::id, a -> CharacterRules.attackRefusal(s, level, a)));
+    }
+
+    private static <T> Map<String, String> refusals(Stream<T> items, Function<T, String> id, Function<T, String> refusal) {
+        Map<String, String> found = new HashMap<>();
+        items.forEach(item -> {
+            String reason = refusal.apply(item);
+            if (reason != null) {
+                found.put(id.apply(item), reason);
+            }
+        });
+        return found;
     }
 
     private void validate(CharacterSheet sheet, int level) {

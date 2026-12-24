@@ -71,6 +71,9 @@ class CharacterFlowTests {
         assertThat(blocked(token, "Bordão")).isNull(); // fora do turno: reação
         hit(token, orc, "Bordão", 200);
         assertThat(blocked(token, "Bordão")).isEqualTo("A reação já foi usada");
+        call(HttpMethod.POST, scene + "/combat/end", 200, "");
+        start(orc, 20, token, 1);
+        assertThat(blocked(token, "Bordão")).isNull();
         call(HttpMethod.POST, scene + "/combat/next-turn", 200, "");
         assertThat(blocked(token, "Bordão")).isNull();
     }
@@ -102,6 +105,18 @@ class CharacterFlowTests {
         create("Elfa", "MAGO", 5, "\"race\":\"ALTO_ELFO\",\"weapons\":[\"espada-longa\"]");
         create("Talento", "MONGE", 5, "\"extraWeapons\":[\"espada-grande\"],\"weapons\":[\"espada-grande\"]");
         create("Domínio", "CLERIGO", 5, "\"anySpell\":true,\"spells\":[\"bola-de-fogo\"]");
+    }
+
+    @Test
+    void checkExplainsWhatAnUnsavedSheetCannotUse() throws Exception {
+        JsonNode check = call(HttpMethod.POST, campaign + "/characters/check", 200,
+                sheet("Kael", "MONGE", 5, "\"weapons\":[\"espada-grande\"]"));
+        assertThat(check.get("violations")).hasSize(1);
+        assertThat(check.at("/weapons/espada-grande").asText()).contains("proficiência");
+        assertThat(check.get("weapons").has("bordao")).isFalse();
+        assertThat(check.at("/spells/luz").asText()).contains("não conjura");
+        assertThat(check.get("suggestedHitPoints").asInt()).isEqualTo(33); // 9 + 4 × 6
+        assertThat(call(HttpMethod.GET, campaign + "/characters", 200, "")).isEmpty();
     }
 
     @Test

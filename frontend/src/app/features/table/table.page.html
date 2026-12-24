@@ -29,6 +29,7 @@
         }
       } @else {
         <button type="button" class="btn primary" [disabled]="!b.tokens.length" (click)="rollingInitiative.set(true)">Iniciar combate</button>
+        @if (spoils()) { <button type="button" class="btn" (click)="givingExperience.set(true)">Dividir XP</button> }
       }
       <button type="button" class="btn quiet" [disabled]="!b.canUndo || store.busy()" title="Ctrl+Z" (click)="store.undo()">Desfazer</button>
       <button type="button" class="btn quiet" [class.on]="side() === 'chronicle'" [attr.aria-expanded]="side() === 'chronicle'" (click)="toggleSide('chronicle')">Crônica</button>
@@ -52,21 +53,32 @@
       @switch (p) {
         @case ('enemies') {
           <h2>Inimigos</h2>
-          <tebm-bestiary [busy]="store.busy()" (pick)="addCreature($event)" />
+          <button type="button" class="btn own" [attr.aria-expanded]="ownCreature()" (click)="toggleOwnCreature()">{{ ownCreature() ? 'Voltar ao bestiário' : 'Criar criatura ou aliado' }}</button>
+          @if (ownCreature()) {
+            <tebm-token-form [busy]="store.busy()" [forge]="forge()" (save)="addOwn($event)" />
+          } @else {
+            <tebm-bestiary [busy]="store.busy()" (pick)="addCreature($event)" />
+          }
         }
         @case ('character') {
-          <h2>Personagem</h2>
+          <h2>Personagens</h2>
+          <ul class="entries">
+            @for (c of characters(); track c.id) {
+              <li><button type="button" [disabled]="store.busy() || c.location?.sceneId === b.scene.id" (click)="place(c)">
+                <strong>{{ c.sheet.name }}</strong>
+                <span class="muted">{{ c.location?.sceneId === b.scene.id ? 'Já está na cena' : c.location ? 'Em ' + c.location.sceneName : 'Colocar no mapa' }}</span></button></li>
+            } @empty { <li class="muted none">{{ characters() ? 'Nenhuma ficha nesta campanha.' : 'Abrindo as fichas…' }}</li> }
+          </ul>
+          <a class="btn" [routerLink]="['/campanhas', b.scene.campaignId, 'personagens', 'novo']">Criar personagem</a>
           @if (travelers().length) {
-            <h3>Trazer de outra cena</h3>
+            <h3>Aliados em outras cenas</h3>
             <ul class="entries">
               @for (c of travelers(); track c.tokenId) {
                 <li><button type="button" [disabled]="store.busy()" (click)="bring(c)">
                   <strong>{{ c.name }}</strong><span class="muted">{{ c.sceneName }}</span></button></li>
               }
             </ul>
-            <h3>Criar ficha</h3>
           }
-          <tebm-token-form [busy]="store.busy()" (save)="addCharacter($event)" />
         }
         @case ('terrain') {
           <h2>Névoa e terreno</h2>
@@ -128,10 +140,13 @@
           @case ('sheet') {
             @for (t of [store.selected()!]; track t.id) {
               <h2>{{ t.name }}</h2>
-              @if (master()) {
-                <tebm-token-form [token]="t" [busy]="store.busy()" (save)="editSelected($event)" />
+              @if (t.characterId) {
+                <a class="btn" [routerLink]="['/campanhas', b.scene.campaignId, 'personagens', t.characterId]">Abrir ficha completa</a>
+              }
+              @if (master() && !t.characterId) {
+                <tebm-token-form [token]="t" [forge]="forge()" [busy]="store.busy()" (save)="editSelected($event)" />
               } @else {
-                <p class="muted">{{ t.subtitle }}</p>
+                <p class="muted subtitle">{{ t.subtitle }}</p>
                 <dl class="abilities">
                   @for (a of t.abilities; track a.code) {
                     <div><dt>{{ a.code }}</dt><dd>{{ signed(a.modifier) }}</dd><dd class="muted">{{ a.score }}</dd></div>
@@ -161,7 +176,7 @@
         [busy]="store.busy()" [sheetOpen]="side() === 'sheet'" [actionOpen]="side() === 'action'"
         (action)="toggleSide('action')" (standUp)="turnAction('STAND_UP')" (deathSave)="deathSave($event)"
         (concentrationSave)="concentrationSave($event)" (endConcentration)="endConcentration()"
-        (hitPoints)="changeHitPoints($event)" (setConditions)="changeConditions($event)" (sheet)="toggleSide('sheet')"
+        (hitPoints)="changeHitPoints($event)" (temporary)="temporaryHitPoints($event)" (setConditions)="changeConditions($event)" (sheet)="toggleSide('sheet')"
         (toggleHidden)="toggleHidden()" (remove)="removeSelected()" />
     } @else if (!b.tokens.length) {
       <p class="panel notice">A cena está vazia. Adicione inimigos e personagens pelo menu à esquerda.</p>
@@ -174,6 +189,9 @@
     <button type="button" class="btn quiet" [disabled]="!map.moved()" (click)="map.recenter()">Ver tudo</button>
   </div>
 
+  @if (givingExperience()) {
+    <tebm-experience-dialog [sceneId]="b.scene.id" [campaignId]="b.scene.campaignId" (awarded)="store.board.set($event)" (closed)="givingExperience.set(false)" />
+  }
   @if (rollingInitiative()) {
     <tebm-initiative-dialog [tokens]="b.tokens" (start)="startCombat($event)" (closed)="rollingInitiative.set(false)" />
   }

@@ -123,7 +123,8 @@ public final class TokenDtos {
             Integer concentrationDc,
             UUID characterId,
             int temporaryHitPoints,
-            int experiencePoints
+            int experiencePoints,
+            boolean experienceToGive
     ) {
         public static TokenResponse from(Token t) {
             return new TokenResponse(t.getId(), t.getName(), t.getSubtitle(), t.getKind(), t.getSize(),
@@ -139,7 +140,7 @@ public final class TokenDtos {
                             .mapToObj(l -> new SlotResponse(l, t.slotsMax(l), t.slotsUsed(l))).toList(),
                     t.getStance() == null ? null : t.getStance().label(), t.isDead(), t.isStable(),
                     t.getDeathSuccesses(), t.getDeathFailures(), t.getConcentration(), t.getConcentrationDc(),
-                    t.getCharacterId(), t.getTemporaryHitPoints(), t.getExperiencePoints());
+                    t.getCharacterId(), t.getTemporaryHitPoints(), t.getExperiencePoints(), t.hasExperienceToGive());
         }
     }
 }

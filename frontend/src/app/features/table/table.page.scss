@@ -58,6 +58,11 @@ tebm-turn-strip { padding-left: .6rem; }
   strong { font-size: 1.0625rem; }
 }
 
+.entries button:disabled { cursor: default; strong { color: var(--ash); } }
+.entries .none { padding: 0 1rem; }
+.own { width: 100%; margin-bottom: .8rem; }
+.subtitle { margin-top: .6rem; }
+
 .stack { display: grid; gap: .9rem; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }

@@ -16,6 +16,7 @@ import { Condition, Mode, Token } from '../../core/models';
                  (keydown.enter)="apply(-1)" /></label>
         <button type="button" class="btn primary" [disabled]="!valid() || busy()" (click)="apply(-1)">Dano</button>
         <button type="button" class="btn heal" [disabled]="!valid() || busy()" (click)="apply(1)">Cura</button>
+        <button type="button" class="btn" title="PV temporários não se somam: vale o maior" [disabled]="!valid() || busy()" (click)="applyTemporary()">Temporários</button>
       </form>
     }
     @if (open() === 'conditions') {
@@ -48,7 +49,7 @@ import { Condition, Mode, Token } from '../../core/models';
         @else if (token().subtitle) { <span class="muted">{{ token().subtitle }}</span> }
       </div>
       <dl>
-        <div><dt>PV</dt><dd [class.low]="token().hitPoints * 4 <= token().maxHitPoints">{{ token().hitPoints }}/{{ token().maxHitPoints }}</dd></div>
+        <div><dt>PV</dt><dd [class.low]="token().hitPoints * 4 <= token().maxHitPoints">{{ token().hitPoints }}/{{ token().maxHitPoints }}@if (token().temporaryHitPoints) { <span class="temp" title="PV temporários">+{{ token().temporaryHitPoints }}</span> }</dd></div>
         <div><dt>CA</dt><dd>{{ token().armorClass }}</dd></div>
         <div><dt>Movimento</dt><dd>
           @if (inCombat()) { {{ token().movementUsedM | number: '1.0-1' }}/ }{{ token().speedM | number: '1.0-1' }} m</dd></div>
@@ -81,6 +82,7 @@ import { Condition, Mode, Token } from '../../core/models';
     dt { color: var(--ash); font-size: .875rem; line-height: 1; }
     dd { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
     .low { color: var(--blood-bright); }
+    .temp { color: var(--player); }
     .actions { display: flex; flex-wrap: wrap; gap: .4rem; }
     .pop { padding: .7rem; display: flex; gap: .5rem; }
     .status { color: var(--moon); }
@@ -103,6 +105,7 @@ export class ContextBarComponent {
   readonly actionOpen = input(false);
 
   readonly hitPoints = output<number>();
+  readonly temporary = output<number>();
   readonly setConditions = output<string[]>();
   readonly sheet = output<void>();
   readonly action = output<void>();
@@ -153,6 +156,14 @@ export class ContextBarComponent {
   apply(sign: 1 | -1): void {
     if (this.valid() && !this.busy()) {
       this.hitPoints.emit(sign * this.amount!);
+      this.amount = null;
+      this.open.set(null);
+    }
+  }
+
+  applyTemporary(): void {
+    if (this.valid() && !this.busy()) {
+      this.temporary.emit(this.amount!);
       this.amount = null;
       this.open.set(null);
     }

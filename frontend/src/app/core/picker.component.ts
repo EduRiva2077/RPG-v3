@@ -5,6 +5,8 @@ export interface Option {
   id: string;
   label: string;
   hint?: string;
+  /** Por que não pode ser escolhido. */
+  blocked?: string;
 }
 
 /** Escolhe vários itens de uma lista longa digitando parte do nome. */
@@ -18,14 +20,14 @@ export interface Option {
     @if (matches().length) {
       <ul class="matches">
         @for (o of matches(); track o.id) {
-          <li><button type="button" (click)="add(o.id)">{{ o.label }} <span class="muted">{{ o.hint }}</span></button></li>
+          <li><button type="button" [disabled]="!!o.blocked" (click)="add(o.id)">{{ o.label }} <span class="muted">{{ o.blocked ?? o.hint }}</span></button></li>
         }
       </ul>
     } @else if (query()) { <p class="muted">Nada com esse nome.</p> }
     @if (chosen().length) {
       <ul class="chosen">
         @for (o of chosen(); track o.id) {
-          <li><button type="button" class="btn" [attr.aria-label]="'Tirar ' + o.label" (click)="remove(o.id)">{{ o.label }} ✕</button></li>
+          <li><button type="button" class="btn" [class.refused]="!!o.blocked" [title]="o.blocked ?? ''" [attr.aria-label]="'Tirar ' + o.label" (click)="remove(o.id)">{{ o.label }} ✕</button></li>
         }
       </ul>
     }
@@ -35,7 +37,10 @@ export interface Option {
     ul { list-style: none; margin: 0; padding: 0; }
     .matches { border: 1px solid var(--line); border-radius: var(--radius); }
     .matches button { display: flex; justify-content: space-between; gap: .6rem; width: 100%; padding: .3rem .65rem; border: 0; background: none; text-align: left; cursor: pointer; }
-    .matches button:hover { background: var(--raised); }
+    .matches span { text-align: right; }
+    .matches button:disabled { cursor: not-allowed; color: var(--ash); }
+    .refused { border-color: var(--blood-bright); color: #f0919d; }
+    .matches button:hover:enabled { background: var(--raised); }
     .chosen { display: flex; flex-wrap: wrap; gap: .3rem; }
     .chosen .btn { min-height: 2rem; padding: .1rem .6rem; }
   `,
@@ -60,7 +65,7 @@ export class PickerComponent {
   }
 
   addFirst(): void {
-    const first = this.matches()[0];
+    const first = this.matches().find((o) => !o.blocked);
     if (first) {
       this.add(first.id);
     }

@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { catchError, map, of } from 'rxjs';
+import { catchError, of } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import { Compendium, spellLevel } from '../../core/compendium';
+import { Forge } from '../../core/character.models';
 import { ICONS } from '../../core/icons';
 import { PickerComponent } from '../../core/picker.component';
 import { AbilityScores, Attack, SIZES, Token, TokenRequest } from '../../core/models';
@@ -27,7 +28,8 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
       <div class="two">
         <label class="field"><span>Lado</span>
           <select name="kind" [(ngModel)]="d.kind">
-            <option value="PLAYER">Personagem</option><option value="ALLY">Aliado</option><option value="ENEMY">Inimigo</option>
+            @if (d.kind === 'PLAYER') { <option value="PLAYER">Personagem</option> }
+            <option value="ALLY">Aliado</option><option value="ENEMY">Inimigo</option>
           </select></label>
         <label class="field"><span>Tamanho</span>
           <select name="size" [(ngModel)]="d.size">
@@ -52,6 +54,10 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
           <input type="number" name="speed" required min="0" max="100" step="any" [(ngModel)]="d.speedM" /></label>
         <label class="field"><span>Iniciativa</span>
           <input type="number" name="initiative" min="-20" max="60" placeholder="Fora da ordem" [(ngModel)]="d.initiative" /></label>
+        @if (d.kind === 'ENEMY') {
+          <label class="field"><span>XP ao derrotar</span>
+            <input type="number" name="xp" required min="0" max="1000000" [(ngModel)]="d.experiencePoints" /></label>
+        }
       </div>
       <fieldset class="abilities">
         <legend class="visually-hidden">Habilidades</legend>
@@ -127,12 +133,18 @@ export class TokenFormComponent implements OnInit {
   private readonly api = inject(Api);
   private readonly compendium = inject(Compendium);
   readonly classes = toSignal(this.compendium.classes.pipe(catchError(() => of([]))), { initialValue: [] });
-  readonly weapons = toSignal(this.compendium.weapons.pipe(
-    map((all) => all.map((w) => ({ id: w.id, label: w.name, hint: `${w.dice} ${w.damageType}` }))), catchError(() => of([]))), { initialValue: [] });
-  readonly spells = toSignal(this.compendium.spells.pipe(
-    map((all) => all.map((s) => ({ id: s.id, label: s.name, hint: spellLevel(s.level) }))), catchError(() => of([]))), { initialValue: [] });
+  private readonly bookWeapons = toSignal(this.compendium.weapons.pipe(
+    catchError(() => of([]))), { initialValue: [] });
+  private readonly bookSpells = toSignal(this.compendium.spells.pipe(
+    catchError(() => of([]))), { initialValue: [] });
+  readonly weapons = computed(() => [...(this.forge()?.weapons ?? []), ...this.bookWeapons()]
+    .map((w) => ({ id: w.id, label: w.name, hint: `${w.dice} ${w.damageType}` })));
+  readonly spells = computed(() => [...(this.forge()?.spells ?? []), ...this.bookSpells()]
+    .map((s) => ({ id: s.id, label: s.name, hint: spellLevel(s.level) })));
   readonly picked = signal<{ weapons: string[]; spells: string[]; attacks: Attack[] }>({ weapons: [], spells: [], attacks: [] });
 
+  /** Armas e magias criadas na campanha. */
+  readonly forge = input<Forge | null>(null);
   readonly token = input<Token | null>(null);
   readonly busy = input(false);
   readonly save = output<TokenRequest>();
@@ -145,10 +157,11 @@ export class TokenFormComponent implements OnInit {
   readonly imageAssetId = signal<string | null>(null);
 
   d: TokenRequest = {
-    name: '', subtitle: '', kind: 'PLAYER', size: 'MEDIUM', icon: 'sword', imageAssetId: null, hidden: false,
+    name: '', subtitle: '', kind: 'ENEMY', size: 'MEDIUM', icon: 'sword', imageAssetId: null, hidden: false,
     maxHitPoints: 10, armorClass: 10, speedM: 9, initiative: null, notes: '',
     abilities: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
     level: 1, characterClass: null, proficiencyBonus: null, saveBonuses: {}, attacks: [], weapons: [], spells: [],
+    experiencePoints: 0,
   };
 
   ngOnInit(): void {
@@ -217,6 +230,7 @@ export function toRequest(t: Token): TokenRequest {
     hidden: t.hidden, maxHitPoints: t.maxHitPoints, armorClass: t.armorClass, speedM: t.baseSpeedM,
     initiative: t.initiative, notes: t.notes, level: t.level, characterClass: t.characterClass,
     proficiencyBonus: t.proficiencyBonus, saveBonuses: t.saveBonuses, attacks: t.attacks, weapons: t.weapons, spells: t.spells,
+    experiencePoints: t.experiencePoints,
     abilities: {
       strength: score('FOR'), dexterity: score('DES'), constitution: score('CON'),
       intelligence: score('INT'), wisdom: score('SAB'), charisma: score('CAR'),

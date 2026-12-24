@@ -11,6 +11,7 @@ import com.tebm.v3.character.CharacterDtos.LevelUpRequest;
 import com.tebm.v3.character.CharacterDtos.Option;
 import com.tebm.v3.character.CharacterDtos.PlaceRequest;
 import com.tebm.v3.character.CharacterDtos.RaceOption;
+import com.tebm.v3.character.CharacterDtos.SheetCheck;
 import com.tebm.v3.character.CharacterDtos.SheetOptions;
 import com.tebm.v3.character.CharacterDtos.Spoils;
 import com.tebm.v3.compendium.Compendium.Feature;
@@ -66,6 +67,12 @@ public class CharacterController {
     @ResponseStatus(HttpStatus.CREATED)
     public CharacterResponse create(@PathVariable UUID campaignId, @Valid @RequestBody CharacterRequest request) {
         return service.create(campaignId, request);
+    }
+
+    /** Prévia da ficha em edição; nada é salvo. */
+    @PostMapping("/campaigns/{campaignId}/characters/check")
+    public SheetCheck check(@PathVariable UUID campaignId, @Valid @RequestBody CharacterRequest request) {
+        return service.check(campaignId, request);
     }
 
     @GetMapping("/characters/{id}")

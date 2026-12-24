@@ -49,6 +49,14 @@ public final class CharacterDtos {
                           Integer spellAttackBonus, List<SlotResponse> slots, Integer preparedLimit) {
     }
 
+    /**
+     * Ficha ainda não salva vista pelas regras. weapons, spells e attacks dizem por que cada id do compêndio ou da
+     * forja não pode ser escolhido; quem não aparece está liberado.
+     */
+    public record SheetCheck(Derived derived, int suggestedHitPoints, List<String> violations, Map<String, String> weapons,
+                             Map<String, String> spells, Map<String, String> attacks) {
+    }
+
     /** Onde o personagem está; null fora de cena. */
     public record Location(UUID sceneId, String sceneName, UUID tokenId) {
     }

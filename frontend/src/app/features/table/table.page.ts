@@ -5,6 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
+import { Character, Forge } from '../../core/character.models';
 import { CellLayer, SceneRequest, TokenRequest, TravelingCharacter, TurnAction } from '../../core/models';
 import { media, ultrawide } from '../../core/screen';
 import { SceneFormComponent } from '../campaign/scene-form.component';
@@ -13,6 +14,7 @@ import { ActionStore } from './action.store';
 import { BestiaryComponent } from './bestiary.component';
 import { Aim, BoardComponent, Brush } from './board.component';
 import { ContextBarComponent } from './context-bar.component';
+import { ExperienceDialogComponent } from './experience-dialog.component';
 import { InitiativeDialogComponent } from './initiative-dialog.component';
 import { OraclePanelComponent } from './oracle-panel.component';
 import { TableStore } from './table.store';
@@ -33,8 +35,8 @@ const BRUSHES: { id: string; label: string; layer: CellLayer; on: boolean; tone:
 @Component({
   selector: 'tebm-table-page',
   imports: [
-    RouterLink, ActionPanelComponent, BestiaryComponent, BoardComponent, ContextBarComponent, InitiativeDialogComponent,
-    OraclePanelComponent, SceneFormComponent, TokenFormComponent, TurnStripComponent,
+    RouterLink, ActionPanelComponent, BestiaryComponent, BoardComponent, ContextBarComponent, ExperienceDialogComponent,
+    InitiativeDialogComponent,    OraclePanelComponent, SceneFormComponent, TokenFormComponent, TurnStripComponent,
   ],
   providers: [TableStore, ActionStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,6 +56,11 @@ export class TablePage implements OnInit {
   readonly prep = signal<Prep | null>(null);
   readonly side = signal<Side | null>(null);
   readonly travelers = signal<TravelingCharacter[]>([]);
+  readonly characters = signal<Character[] | null>(null);
+  readonly forge = signal<Forge | null>(null);
+  readonly ownCreature = signal(false);
+  readonly givingExperience = signal(false);
+  readonly spoils = computed(() => !this.store.inCombat() && !!this.store.board()?.tokens.some((t) => t.experienceToGive));
   readonly brushes = BRUSHES;
   readonly brushId = signal('reveal');
   readonly brushSide = signal(3);
@@ -85,10 +92,46 @@ export class TablePage implements OnInit {
     }
     if (this.prep() === 'character') {
       const scene = this.store.scene()!;
-      this.api.characters(scene.campaignId, scene.id).subscribe({
+      this.loadCharacters();
+      this.api.travelers(scene.campaignId, scene.id).subscribe({
         next: (c) => this.travelers.set(c),
         error: () => this.travelers.set([]),
       });
+    }
+  }
+
+  private loadCharacters(): void {
+    this.api.characters(this.store.scene()!.campaignId).subscribe({
+      next: (c) => this.characters.set(c),
+      error: (e) => this.store.notify(errorMessage(e)),
+    });
+  }
+
+  /** Criatura ou aliado sem ficha de jogador; usa também o que foi forjado na campanha. */
+  toggleOwnCreature(): void {
+    this.ownCreature.update((o) => !o);
+    if (this.ownCreature()) {
+      this.loadForge();
+    }
+  }
+
+  private loadForge(): void {
+    this.api.forge(this.store.scene()!.campaignId).subscribe({ next: (f) => this.forge.set(f), error: () => undefined });
+  }
+
+  place(c: Character): void {
+    const at = this.map()!.center();
+    this.store.run((api, scene) => api.placeCharacter(scene, c.id, at.x, at.y), (b) => {
+      this.loadCharacters();
+      this.select(b.tokens[b.tokens.length - 1].id);
+    });
+  }
+
+  @HostListener('window:focus')
+  refresh(): void {
+    this.store.reload();
+    if (this.prep() === 'character') {
+      this.loadCharacters();
     }
   }
 
@@ -104,6 +147,8 @@ export class TablePage implements OnInit {
     this.side.set(panel);
     if (panel === 'action') {
       this.actions.start(this.store.selected()!);
+    } else if (panel === 'sheet' && this.master()) {
+      this.loadForge();
     }
   }
 
@@ -175,15 +220,15 @@ export class TablePage implements OnInit {
     this.add(last ? { ...sheet, name: `${sheet.name} ${last + 1}` } : sheet);
   }
 
-  addCharacter(sheet: TokenRequest): void {
-    this.add(sheet, () => this.prep.set(null));
+  addOwn(sheet: TokenRequest): void {
+    this.addCreature(sheet);
+    this.ownCreature.set(false);
   }
 
-  private add(sheet: TokenRequest, done?: () => void): void {
+  private add(sheet: TokenRequest): void {
     const at = this.map()!.center();
     this.store.run((api, scene) => api.createToken(scene, sheet, at.x, at.y), (b) => {
       this.select(b.tokens[b.tokens.length - 1].id);
-      done?.();
     });
   }
 
@@ -207,6 +252,11 @@ export class TablePage implements OnInit {
   changeHitPoints(delta: number): void {
     const id = this.store.selectedId()!;
     this.store.run((api, scene) => api.hitPoints(scene, id, delta));
+  }
+
+  temporaryHitPoints(amount: number): void {
+    const id = this.store.selectedId()!;
+    this.store.run((api, scene) => api.temporaryHitPoints(scene, id, amount));
   }
 
   changeConditions(ids: string[]): void {
@@ -265,7 +315,7 @@ export class TablePage implements OnInit {
   }
 
   endCombat(): void {
-    this.store.run((api, scene) => api.endCombat(scene));
+    this.store.run((api, scene) => api.endCombat(scene), () => this.givingExperience.set(this.spoils()));
   }
 
   signed(n: number): string {
@@ -275,7 +325,7 @@ export class TablePage implements OnInit {
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent): void {
     const target = e.target as HTMLElement;
-    if (this.rollingInitiative() || !this.store.board() || target.closest('input, textarea, select')) {
+    if (this.rollingInitiative() || this.givingExperience() || !this.store.board() || target.closest('input, textarea, select')) {
       return;
     }
     if (e.key === 'Escape') {
