@@ -99,8 +99,8 @@ tebm-turn-strip { padding-left: .6rem; }
 
 /* Ultrawide: colunas largas ao lado do mapa. Mesma condição de core/screen.ts */
 @media (min-aspect-ratio: 2/1) and (min-width: 100rem) {
-  .side { width: 23rem; max-height: calc(100% - 5.6rem); }
-  .side.start { width: 22rem; left: 7.4rem; }
+  .side { width: 23rem; }
+  .side.start { width: 22rem; }
   tebm-turn-strip { max-width: 60vw; }
 }
 

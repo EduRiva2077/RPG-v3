@@ -156,6 +156,10 @@ public class ActionService {
                 }
             }
         }
+        if (!applies && spell.saveAbility() == null && !preview.targets().isEmpty()) {
+            text.append(" Alvos: ").append(String.join(", ",
+                    preview.targets().stream().map(SpellTarget::name).toList())).append('.');
+        }
         chronicle.record(scene, text.toString(), touched.toArray(Token[]::new));
         commit(caster, spell, r.slotLevel(), r.spendSlot());
         effects.forEach(Runnable::run);

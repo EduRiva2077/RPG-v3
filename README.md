@@ -26,11 +26,33 @@ docker compose up --build
 ## Usar a mesa
 
 1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa).
-2. No **modo Mestre**, adicione personagens e inimigos e arraste-os para o lugar.
-3. **Iniciar combate** pede a iniciativa rolada nos dados físicos e passa para o **modo Jogar**.
-4. **Tela dos jogadores** abre uma página só de leitura para TV ou projetor, sem os tokens ocultos nem os PV dos inimigos.
+2. No **modo Mestre**, adicione personagens (classe, nível, armas e magias) e inimigos do Manual dos Monstros.
+3. Em **Névoa**, cubra o mapa, revele aos poucos e marque terreno difícil arrastando o pincel.
+4. **Iniciar combate** pede a iniciativa rolada nos dados físicos e passa para o **modo Jogar**.
+5. **Ação** conduz ataques e magias: escolha, clique no alvo ou na área, digite os dados. O sistema confere
+   alcance, vantagem, cobertura, CA, resistências, espaços de magia e concentração.
+6. **Oráculo** procura nos livros com a página e guarda as decisões do Mestre para a campanha.
+   É uma busca no texto, não uma IA: quando não acha, diz que não achou.
 
-Atalhos: `Espaço` alterna Mestre/Jogar, `Ctrl+Z` desfaz, `Esc` cancela, `Delete` remove o token no modo Mestre.
+| Atalho   | O que faz                    | Atalho   | O que faz                      |
+|----------|------------------------------|----------|--------------------------------|
+| `Espaço` | Alterna Mestre/Jogar         | `F`      | Névoa e terreno                |
+| `Ctrl+Z` | Desfaz a última ação         | `O`      | Oráculo                        |
+| `Esc`    | Cancela o que está em curso  | `Delete` | Remove o token (modo Mestre)   |
+
+### Notebook com monitor ultrawide
+
+1. Deixe o monitor em **estender** (não duplicar).
+2. Na mesa, clique em **Mostrar aos jogadores**, arraste a janela nova para o monitor e clique em **Tela cheia**.
+
+Essa janela acompanha sozinha a cena que o Mestre mostrar e esconde tokens ocultos, o que está na névoa e os PV
+dos inimigos. Em 21:9 ou mais, a ordem de turnos e o grupo ficam nas laterais do mapa.
+
+### Regras
+
+Ao iniciar, o backend lê os textos em `docs/rules/source`: magias, monstros, armas e o Livro do Jogador em seções.
+Ficam de fora do cálculo automático (o Mestre decide): resistências e imunidades a dano, níveis de exaustão,
+conjuração de subclasses, multiclasse e o texto livre de cada magia.
 
 Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` no `.env`
 (ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).

@@ -69,7 +69,7 @@ const REFRESH_MS = 1000;
     header strong { color: var(--moon); }
     .offline { position: absolute; bottom: 1rem; left: 50%; transform: translateX(-50%); padding: .5rem 1rem; }
     .waiting { display: grid; place-content: center; height: 100%; font: 500 2.4rem var(--display); color: var(--ash); }
-    .full { position: absolute; right: 1rem; bottom: 1rem; }
+    .full { position: absolute; left: 1rem; bottom: 1rem; }
 
     /* Tudo nas laterais escala com a altura: é lido da mesa, a metros de distância. */
     .rail { position: absolute; top: 0; bottom: 0; width: 17vw; padding: 3.2vh 1.6vw; overflow: hidden; display: flex; flex-direction: column; }

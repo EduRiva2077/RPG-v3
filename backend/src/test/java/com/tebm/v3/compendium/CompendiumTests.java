@@ -70,6 +70,7 @@ class CompendiumTests {
     @Test
     void splitsTheWholeBookIntoSections() {
         assertThat(BOOKS.sections()).anyMatch(s -> s.title().equals("Cobertura") && s.page() == 196)
+                .anyMatch(s -> s.title().equals("Agarrado") && s.text().startsWith("• O deslocamento"))
                 .extracting(Section::chapter).anyMatch(c -> c.startsWith("Capítulo 1:"))
                 .anyMatch(c -> c.startsWith("Capítulo 9")).anyMatch(c -> c.startsWith("Apêndice E"));
     }

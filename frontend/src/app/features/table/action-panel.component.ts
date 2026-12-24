@@ -183,6 +183,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
     .dice .field { flex: 1; min-width: 5rem; }
     .dice input { font-size: 1.3rem; font-weight: 700; }
     .versus strong { font-size: 1.15rem; }
+    .versus .muted, .result .muted { margin-left: .35rem; }
     .result { font-size: 1.3rem; font-weight: 700; color: var(--moon); }
     .result.crit { color: var(--blood-bright); }
     .result .muted { font-size: 1rem; font-weight: 400; }

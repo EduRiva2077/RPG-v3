@@ -20,7 +20,8 @@ record SourceText(List<Line> lines) {
         int page = 0;
         boolean pageStart = false;
         for (String raw : markdown.split("\\R")) {
-            String text = raw.replace('\u00a0', ' ').strip();
+            String text = raw.replace('\u00a0', ' ').replace('\uf0b7', '•')
+                    .replace('―', '“').replace('‖', '”').replace('‗', '‘').strip();
             Matcher m = PAGE.matcher(text);
             if (m.matches()) {
                 page = Integer.parseInt(m.group(1));
@@ -44,11 +45,12 @@ record SourceText(List<Line> lines) {
         StringBuilder out = new StringBuilder();
         for (Line line : lines) {
             String t = line.text();
+            boolean bullet = t.startsWith("•");
             if (!out.isEmpty() && out.charAt(out.length() - 1) != '\n') {
-                out.append(' ');
+                out.append(bullet ? '\n' : ' ');
             }
             out.append(t);
-            if (t.length() < 38) {
+            if (t.length() < 38 && !t.equals("•")) { // o marcador vem sozinho em uma linha
                 out.append('\n');
             }
         }

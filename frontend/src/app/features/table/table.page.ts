@@ -65,7 +65,7 @@ export class TablePage implements OnInit {
    */
   readonly insets = computed(() => {
     const bars = { top: 76, bottom: 96 };
-    return this.wide() ? { ...bars, left: 480, right: 400 }
+    return this.wide() ? { ...bars, left: 525, right: 400 }
       : !this.roomy() ? null
       : this.prep() === 'terrain' ? { ...bars, left: 505, right: 20 }
       : this.side() === 'action' ? { ...bars, left: 20, right: 365 } : null;
