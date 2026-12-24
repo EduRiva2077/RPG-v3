@@ -28,10 +28,69 @@ export interface Scene extends SceneRequest {
   /** Quadrados em base64, um bit cada; ver core/cells.ts */
   revealed: string;
   difficult: string;
+  walls: string;
+  props: Prop[];
   presented: boolean;
   round: number;
   activeTokenId: string | null;
 }
+
+/** Objeto do cenário; x e y em metros, angle em graus. open só importa para portas. */
+export interface Prop {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  angle: number;
+  open: boolean;
+}
+
+export type PropRequest = Omit<Prop, 'id'>;
+
+/** Resistências, imunidades e vulnerabilidades. conditions são ids de condição, mais EXAUSTAO. */
+export interface Defenses {
+  resist: string[];
+  immune: string[];
+  vulnerable: string[];
+  /** As defesas a dano físico não valem contra ataques mágicos. */
+  onlyNonMagical: boolean;
+  magicResistance: boolean;
+  conditions: string[];
+}
+
+export const NO_DEFENSES: Defenses = {
+  resist: [], immune: [], vulnerable: [], onlyNonMagical: false, magicResistance: false, conditions: [],
+};
+
+export const DAMAGE_TYPES = ['ácido', 'concussão', 'cortante', 'elétrico', 'energia', 'fogo', 'frio', 'necrótico', 'perfurante',
+  'psíquico', 'radiante', 'trovejante', 'veneno'];
+
+export type Edge = 'ADVANTAGE' | 'DISADVANTAGE';
+
+/** Fúria, bênção, um poder da forja: altera as jogadas por um tempo. rounds null dura até o Mestre tirar. */
+export interface ActiveEffect {
+  id: string | null;
+  name: string;
+  rounds: number | null;
+  attackBonus: number;
+  damageBonus: number;
+  extraDice: string | null;
+  armorBonus: number;
+  saveBonus: number;
+  speedBonusM: number;
+  attacks: Edge | null;
+  attackedBy: Edge | null;
+  resist: string[];
+  strengthOnly: boolean;
+  blocksSpells: boolean;
+  once: boolean;
+  note: string | null;
+}
+
+export const newEffect = (): ActiveEffect => ({
+  id: null, name: '', rounds: 10, attackBonus: 0, damageBonus: 0, extraDice: null, armorBonus: 0, saveBonus: 0, speedBonusM: 0,
+  attacks: null, attackedBy: null, resist: [], strengthOnly: false, blocksSpells: false, once: false, note: null,
+});
 
 export interface Condition {
   id: string;
@@ -91,6 +150,13 @@ export interface Token extends BoardToken {
   temporaryHitPoints: number;
   experiencePoints: number;
   experienceToGive: boolean;
+  /** Os valores da ficha, sem exaustão nem efeitos. */
+  baseMaxHitPoints: number;
+  currentArmorClass: number;
+  defenses: Defenses;
+  currentDefenses: Defenses;
+  exhaustion: number;
+  effects: ActiveEffect[];
 }
 
 export interface AbilityScores {
@@ -124,6 +190,7 @@ export interface TokenRequest {
   weapons: string[];
   spells: string[];
   experiencePoints: number;
+  defenses: Defenses;
 }
 
 export interface Board {
@@ -145,6 +212,8 @@ export interface Display {
   columns: number;
   rows: number;
   revealed: string;
+  walls: string;
+  props: Prop[];
   round: number;
   activeTokenId: string | null;
   tokens: BoardToken[];
@@ -223,6 +292,7 @@ export interface Monster {
   proficiencyBonus: number;
   saves: Record<string, number>;
   attacks: Attack[];
+  defenses: Defenses;
   details: string;
   page: number;
 }
@@ -256,6 +326,7 @@ export interface CharacterClass {
   caster: boolean;
   skillChoices: number;
   saves: string[];
+  subclasses: string[];
 }
 
 export interface Section {
@@ -295,6 +366,63 @@ export interface ActionOptions {
     actionUsed: boolean; attacksLeft: number; attacksPerAction: number; bonusUsed: boolean; reactionUsed: boolean;
     ki: number; kiMax: number;
   } | null;
+  powers: PowerOption[];
+}
+
+/** Usos compartilhados que voltam no descanso. */
+export interface Pool {
+  id: string;
+  label: string;
+  max: number;
+  recovery: 'SHORT' | 'LONG';
+}
+
+export type PowerCost = 'FREE' | 'ACTION' | 'BONUS' | 'REACTION';
+export type PowerAmount = 'NONE' | 'HEAL' | 'TEMPORARY' | 'DAMAGE' | 'BUDGET';
+
+export interface Power {
+  id: string;
+  name: string;
+  source: string;
+  economy: PowerCost;
+  pool: Pool | null;
+  cost: number;
+  variableCost: boolean;
+  targets: 'SELF' | 'ONE' | 'MANY';
+  rangeM: number | null;
+  amount: PowerAmount;
+  dice: string | null;
+  bonus: number;
+  damageType: string | null;
+  saveAbility: string | null;
+  saveDc: number;
+  halfOnSave: boolean;
+  condition: string | null;
+  effect: ActiveEffect | null;
+  note: string | null;
+}
+
+export interface PowerOption {
+  power: Power;
+  used: number;
+  blocked: string | null;
+}
+
+export interface PowerRequest {
+  powerId: string;
+  cost: number | null;
+  targetIds: string[];
+  amount?: number | null;
+  /** Cura repartida entre os alvos. */
+  amounts?: Record<string, number>;
+  saves?: Record<string, number>;
+}
+
+export interface PowerPreview {
+  power: Power;
+  blocked: string | null;
+  budget: number | null;
+  targets: { tokenId: string; name: string; saveBonus: number | null; note: string | null; problem: string | null }[];
 }
 
 export interface AttackRequest {
@@ -308,6 +436,9 @@ export interface AttackRequest {
   forceMode: RollMode | null;
   d20?: number[];
   damageDice?: number | null;
+  extraDamage?: Record<string, number>;
+  /** 0, 0.5, 1 ou 2 no lugar das defesas do alvo. */
+  forceFactor?: number | null;
 }
 
 export interface AttackPreview {
@@ -332,6 +463,19 @@ export interface AttackRoll {
   critical: boolean;
   dice: string | null;
   damageBonus: number;
+  parts: DamagePart[];
+}
+
+/** Parcela do dano com seu tipo; factor é o efeito das defesas do alvo. A primeira é a do ataque. */
+export interface DamagePart {
+  id: string;
+  label: string;
+  dice: string | null;
+  bonus: number;
+  type: string | null;
+  factor: number;
+  optional: boolean;
+  selected: boolean;
 }
 
 export interface AttackResponse {
@@ -351,6 +495,7 @@ export interface SpellRequest {
   targetIds: string[] | null;
   saves?: Record<string, number>;
   dice?: number | null;
+  ignoreDefenses?: boolean;
 }
 
 /** Área de efeito pronta para desenhar; angle em graus, 0 = direita. */
@@ -368,6 +513,7 @@ export interface SpellTarget {
   saveBonus: number | null;
   autoFail: boolean;
   note: string | null;
+  factor: number;
 }
 
 export interface SpellPreview {
@@ -387,7 +533,7 @@ export interface SpellPreview {
   endsConcentration: string | null;
 }
 
-export type CellLayer = 'FOG' | 'DIFFICULT';
+export type CellLayer = 'FOG' | 'DIFFICULT' | 'WALL';
 
 export interface Ruling {
   id: string;

@@ -5,15 +5,17 @@ import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import {
-  CustomAttack, CustomAttackRequest, CustomSpellRequest, Forge, ForgeKind, WeaponRequest,
+  CustomAttack, CustomAttackRequest, CustomPower, CustomPowerRequest, CustomSpellRequest, Forge, ForgeKind, WeaponRequest,
 } from '../../core/character.models';
 import { ABILITY_CODES, Compendium, damageText, signed, spellLevel } from '../../core/compendium';
-import { Shape, Spell, Weapon } from '../../core/models';
+import { EffectFormComponent } from '../../core/effect-form.component';
+import { DAMAGE_TYPES, Shape, Spell, Weapon, newEffect } from '../../core/models';
 
 const KINDS: { id: ForgeKind; label: string; one: string; hint: string }[] = [
   { id: 'weapons', label: 'Armas', one: 'arma', hint: 'Entram na escolha de armas das fichas, com proficiência conferida.' },
   { id: 'spells', label: 'Magias', one: 'magia', hint: 'Entram na escolha de magias das classes marcadas, com área, resistência e dano na mesa.' },
   { id: 'attacks', label: 'Ataques', one: 'ataque', hint: 'Golpes próprios: sopros, investidas, poderes de item ou de classe.' },
+  { id: 'powers', label: 'Poderes', one: 'poder', hint: 'Talentos, itens mágicos, bênçãos e características de raça, com usos por descanso.' },
 ];
 
 const SHAPES: { id: Shape; label: string }[] = [
@@ -35,11 +37,16 @@ const newAttack = (): CustomAttackRequest => ({
   name: '', ability: 'FOR', proficient: true, attackBonus: 0, dice: '1d8', addsAbilityToDamage: true, damageBonus: 0,
   damageType: null, reachM: 1.5, rangeM: null, longRangeM: null, bonusAction: false, classes: [], minLevel: 1, description: null,
 });
+const newPower = (): CustomPowerRequest => ({
+  name: '', economy: 'ACTION', uses: 1, recovery: 'LONG', targets: 'SELF', rangeM: null, amount: 'NONE', dice: null, bonus: 0,
+  damageType: null, saveAbility: null, saveDc: null, saveDcAbility: null, halfOnSave: false, condition: null, effect: null,
+  extraAction: false, classes: [], minLevel: 1, description: null,
+});
 
 /** A forja da campanha: armas, magias e ataques criados pelo Mestre. */
 @Component({
   selector: 'tebm-forge-page',
-  imports: [FormsModule, RouterLink],
+  imports: [EffectFormComponent, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './forge.page.html',
   styleUrl: './forge.page.scss',
@@ -53,8 +60,7 @@ export class ForgePage implements OnInit {
   readonly abilities = ABILITY_CODES;
   readonly levels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   readonly levelLabel = spellLevel;
-  readonly damageTypes = ['ácido', 'concussão', 'cortante', 'elétrico', 'energia', 'fogo', 'frio', 'necrótico', 'perfurante',
-    'psíquico', 'radiante', 'trovejante', 'veneno'];
+  readonly damageTypes = DAMAGE_TYPES;
   readonly schools = ['Abjuração', 'Adivinhação', 'Conjuração', 'Encantamento', 'Evocação', 'Ilusão', 'Necromancia', 'Transmutação'];
   readonly times = ['1 ação', '1 ação bônus', '1 reação', '1 minuto', '10 minutos'];
   readonly dicePattern = '\\d{1,2}d\\d{1,3}';
@@ -71,12 +77,15 @@ export class ForgePage implements OnInit {
     const f = this.forge();
     return !f ? [] : this.kind() === 'weapons' ? f.weapons.map((w) => ({ id: w.id, name: w.name, hint: `${w.dice} ${w.damageType}` }))
       : this.kind() === 'spells' ? f.spells.map((s) => ({ id: s.id, name: s.name, hint: spellLevel(s.level) }))
-      : f.attacks.map((a) => ({ id: a.id, name: a.name, hint: damageText(a) }));
+      : this.kind() === 'attacks' ? f.attacks.map((a) => ({ id: a.id, name: a.name, hint: damageText(a) }))
+      : f.powers.map((p) => ({ id: p.id, name: p.name, hint: p.uses ? `${p.uses} por descanso` : 'À vontade' }));
   });
 
   weapon = newWeapon();
   spell = newSpell();
   attack = newAttack();
+  power = newPower();
+  readonly conditions = toSignal(this.api.conditions().pipe(catchError(() => of([]))), { initialValue: [] });
   readonly signed = signed;
 
   ngOnInit(): void {
@@ -102,6 +111,7 @@ export class ForgePage implements OnInit {
     this.weapon = newWeapon();
     this.spell = newSpell();
     this.attack = newAttack();
+    this.power = newPower();
   }
 
   edit(id: string): void {
@@ -112,25 +122,25 @@ export class ForgePage implements OnInit {
       this.weapon = weaponRequest(f.weapons.find((w) => w.id === id)!);
     } else if (this.kind() === 'spells') {
       this.spell = spellRequest(f.spells.find((s) => s.id === id)!);
-    } else {
+    } else if (this.kind() === 'attacks') {
       this.attack = attackRequest(f.attacks.find((a) => a.id === id)!);
+    } else {
+      this.power = powerRequest(f.powers.find((p) => p.id === id)!);
     }
   }
 
-  get classList(): string[] {
-    return this.kind() === 'weapons' ? this.weapon.classes : this.kind() === 'spells' ? this.spell.classes : this.attack.classes;
+  /** O que está no formulário agora. */
+  get draft(): WeaponRequest | CustomSpellRequest | CustomAttackRequest | CustomPowerRequest {
+    return { weapons: this.weapon, spells: this.spell, attacks: this.attack, powers: this.power }[this.kind()];
   }
 
   toggleClass(label: string): void {
-    const list = this.classList;
-    const next = list.includes(label) ? list.filter((c) => c !== label) : [...list, label];
-    if (this.kind() === 'weapons') {
-      this.weapon.classes = next;
-    } else if (this.kind() === 'spells') {
-      this.spell.classes = next;
-    } else {
-      this.attack.classes = next;
-    }
+    const list = this.draft.classes;
+    this.draft.classes = list.includes(label) ? list.filter((c) => c !== label) : [...list, label];
+  }
+
+  toggleEffect(): void {
+    this.power.effect = this.power.effect ? null : newEffect();
   }
 
   setShape(shape: Shape | null): void {
@@ -142,7 +152,7 @@ export class ForgePage implements OnInit {
   }
 
   save(): void {
-    const raw = this.kind() === 'weapons' ? this.weapon : this.kind() === 'spells' ? this.spell : this.attack;
+    const raw = this.draft;
     // Campos de texto apagados voltam como '' e o backend espera null.
     const request = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === '' ? null : v]));
     this.busy.set(true);
@@ -199,4 +209,9 @@ function spellRequest(s: Spell): CustomSpellRequest {
 
 function attackRequest({ id: _, economy, ...a }: CustomAttack): CustomAttackRequest {
   return { ...a, bonusAction: economy === 'BONUS' };
+}
+
+/** Cópia: cancelar a edição não pode mexer no efeito da lista. */
+function powerRequest({ id: _, ...p }: CustomPower): CustomPowerRequest {
+  return structuredClone(p);
 }

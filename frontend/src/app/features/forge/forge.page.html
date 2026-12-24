@@ -16,7 +16,7 @@
               <strong>{{ i.name }}</strong><span class="muted">{{ i.hint }}</span></button></li>
           } @empty { <li class="entry muted">{{ current().hint }}</li> }
         </ul>
-        @if (editing()) { <button type="button" class="btn new" (click)="reset()">Criar {{ current().one === 'ataque' ? 'outro' : 'outra' }} {{ current().one }}</button> }
+        @if (editing()) { <button type="button" class="btn new" (click)="reset()">Criar {{ kind() === 'attacks' || kind() === 'powers' ? 'outro' : 'outra' }} {{ current().one }}</button> }
       </section>
 
       <form class="panel" #f="ngForm" (ngSubmit)="save()">
@@ -112,13 +112,53 @@
             </fieldset>
             <label class="field"><span>Descrição</span><textarea name="adesc" maxlength="2000" rows="3" [(ngModel)]="attack.description"></textarea></label>
           }
+          @case ('powers') {
+            <label class="field"><span>Nome</span><input name="pname" required maxlength="80" autocomplete="off" [(ngModel)]="power.name" /></label>
+            <div class="grid">
+              <label class="field"><span>Gasta</span>
+                <select name="peconomy" [(ngModel)]="power.economy"><option value="ACTION">Ação</option><option value="BONUS">Ação bônus</option><option value="REACTION">Reação</option><option value="FREE">Nada</option></select></label>
+              <label class="field"><span>Usos (0 = à vontade)</span><input type="number" name="puses" required min="0" max="99" [(ngModel)]="power.uses" /></label>
+              <label class="field"><span>Recupera no descanso</span>
+                <select name="precovery" [disabled]="!power.uses" [(ngModel)]="power.recovery"><option value="SHORT">Curto</option><option value="LONG">Longo</option></select></label>
+              <label class="field"><span>Alvos</span>
+                <select name="ptargets" [(ngModel)]="power.targets"><option value="SELF">Só quem usa</option><option value="ONE">Uma criatura</option><option value="MANY">Várias criaturas</option></select></label>
+              <label class="field"><span>Alcance (m)</span><input type="number" name="prange" min="1.5" max="500" step="any" placeholder="Sem limite" [disabled]="power.targets === 'SELF'" [(ngModel)]="power.rangeM" /></label>
+              <label class="field"><span>Nível mínimo</span><input type="number" name="pmin" required min="1" max="20" [(ngModel)]="power.minLevel" /></label>
+            </div>
+            <h3>O que faz</h3>
+            <div class="grid">
+              <label class="field"><span>Resultado</span>
+                <select name="pamount" [(ngModel)]="power.amount"><option value="NONE">Só o efeito</option><option value="DAMAGE">Dano</option><option value="HEAL">Cura</option><option value="TEMPORARY">PV temporários</option></select></label>
+              <label class="field"><span>Dados</span><input name="pdice" [pattern]="dicePattern" placeholder="2d8" [disabled]="power.amount === 'NONE'" [(ngModel)]="power.dice" /></label>
+              <label class="field"><span>Valor fixo</span><input type="number" name="pbonus" required min="-50" max="200" [disabled]="power.amount === 'NONE'" [(ngModel)]="power.bonus" /></label>
+              <label class="field"><span>Tipo de dano</span><input name="ptype" maxlength="30" list="damage-types" [disabled]="power.amount !== 'DAMAGE'" [(ngModel)]="power.damageType" /></label>
+              <label class="field"><span>Resistência</span>
+                <select name="psave" [(ngModel)]="power.saveAbility"><option [ngValue]="null">Nenhuma</option>
+                  @for (a of abilities; track a) { <option [ngValue]="a">{{ a }}</option> }</select></label>
+              <label class="field"><span>CD pela habilidade</span>
+                <select name="pdca" [disabled]="!power.saveAbility" [(ngModel)]="power.saveDcAbility"><option [ngValue]="null">CD fixa</option>
+                  @for (a of abilities; track a) { <option [ngValue]="a">{{ a }}</option> }</select></label>
+              <label class="field"><span>CD fixa</span><input type="number" name="pdc" min="1" max="40" [disabled]="!power.saveAbility || !!power.saveDcAbility" [required]="!!power.saveAbility && !power.saveDcAbility" [(ngModel)]="power.saveDc" /></label>
+              <label class="field"><span>Causa condição</span>
+                <select name="pcond" [(ngModel)]="power.condition"><option [ngValue]="null">Nenhuma</option>
+                  @for (c of conditions(); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }</select></label>
+            </div>
+            <fieldset class="checks">
+              <legend class="visually-hidden">Extras</legend>
+              <label class="check"><input type="checkbox" name="phalf" [disabled]="!power.saveAbility" [(ngModel)]="power.halfOnSave" /> Metade se resistir</label>
+              <label class="check"><input type="checkbox" name="pextra" [(ngModel)]="power.extraAction" /> Dá outra ação</label>
+              <label class="check"><input type="checkbox" [checked]="!!power.effect" (change)="toggleEffect()" /> Deixa um efeito ativo</label>
+            </fieldset>
+            @if (power.effect) { <tebm-effect-form [effect]="power.effect" /> }
+            <label class="field"><span>Descrição</span><textarea name="pdesc" maxlength="2000" rows="3" [(ngModel)]="power.description"></textarea></label>
+          }
         }
 
         <fieldset class="checks">
           <legend>{{ kind() === 'spells' ? 'Está na lista de' : 'Só estas classes podem usar' }} <span class="muted">(nenhuma marcada: {{ kind() === 'weapons' ? 'quem tiver proficiência' : 'todas' }})</span></legend>
           @for (c of classes(); track c.id) {
             @if (kind() !== 'spells' || c.caster) {
-              <label class="check"><input type="checkbox" [checked]="classList.includes(c.label)" (change)="toggleClass(c.label)" /> {{ c.label }}</label>
+              <label class="check"><input type="checkbox" [checked]="draft.classes.includes(c.label)" (change)="toggleClass(c.label)" /> {{ c.label }}</label>
             }
           }
         </fieldset>

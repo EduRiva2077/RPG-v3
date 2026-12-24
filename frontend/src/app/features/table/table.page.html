@@ -156,6 +156,7 @@
                   <p class="muted">Nível {{ t.level }}, proficiência {{ signed(t.proficiencyBonus) }}@if (t.slots.length) {, CD de magia {{ t.spellSaveDc }}}</p>
                 }
                 <p class="muted">Resistências: @for (a of t.abilities; track a.code) {{{ a.code }} {{ signed(a.save) }}{{ $last ? '' : ', ' }}}</p>
+                @if (defenses(t); as d) { <p class="muted">{{ d }}.</p> }
                 @if (t.conditions.length) {
                   <h3>Condições</h3>
                   <p>@for (c of t.conditions; track c.id) {{{ c.label }}{{ $last ? '' : ', ' }}}</p>
@@ -176,6 +177,7 @@
         [busy]="store.busy()" [sheetOpen]="side() === 'sheet'" [actionOpen]="side() === 'action'"
         (action)="toggleSide('action')" (standUp)="turnAction('STAND_UP')" (deathSave)="deathSave($event)"
         (concentrationSave)="concentrationSave($event)" (endConcentration)="endConcentration()"
+        (exhaustion)="setExhaustion($event)" (addEffect)="addEffect($event)" (removeEffect)="removeEffect($event)"
         (hitPoints)="changeHitPoints($event)" (temporary)="temporaryHitPoints($event)" (setConditions)="changeConditions($event)" (sheet)="toggleSide('sheet')"
         (toggleHidden)="toggleHidden()" (remove)="removeSelected()" />
     } @else if (!b.tokens.length) {

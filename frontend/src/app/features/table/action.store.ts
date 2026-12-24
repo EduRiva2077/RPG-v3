@@ -3,14 +3,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subject, catchError, of, switchMap, throttleTime } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import {
-  ActionOptions, Attack, AttackPreview, AttackRequest, AttackResponse, AttackRoll, Cover, RollMode, Spell, SpellPreview,
+  ActionOptions, Attack, AttackPreview, AttackRequest, AttackResponse, AttackRoll, Cover, Power, PowerPreview, PowerRequest, RollMode, Spell,
+  SpellPreview,
   SpellRequest, Token,
 } from '../../core/models';
 import { Aim } from './board.component';
 import { TableStore } from './table.store';
 
 /** null na prévia do ataque vira pedido sem d20; o backend responde com a próxima etapa. */
-type Query = { attack: AttackRequest } | { spell: SpellRequest } | null;
+type Query = { attack: AttackRequest } | { spell: SpellRequest } | { power: PowerRequest } | null;
 
 /** Uma ação em andamento: o que foi escolhido, onde e o que o backend respondeu. Não calcula regra nenhuma. */
 @Injectable()
@@ -24,10 +25,18 @@ export class ActionStore {
   readonly options = signal<ActionOptions | null>(null);
   readonly attackIndex = signal<number | null>(null);
   readonly spell = signal<Spell | null>(null);
+  readonly power = signal<Power | null>(null);
+  /** Quanto gastar dos usos, nos poderes que deixam escolher. */
+  readonly powerCost = signal(1);
   readonly slotLevel = signal<number | null>(null);
   readonly spendSlot = signal(true);
   readonly cover = signal<Cover>('NONE');
   readonly forceMode = signal<RollMode | null>(null);
+  /** null aplica as defesas do alvo; um número é a palavra final do Mestre. */
+  readonly forceFactor = signal<number | null>(null);
+  readonly ignoreDefenses = signal(false);
+  /** Parcelas opcionais do dano que o jogador quis usar. */
+  readonly riders = signal<string[]>([]);
 
   readonly targetId = signal<string | null>(null);
   readonly targetIds = signal<string[]>([]);
@@ -36,6 +45,7 @@ export class ActionStore {
 
   readonly attackPreview = signal<AttackPreview | null>(null);
   readonly spellPreview = signal<SpellPreview | null>(null);
+  readonly powerPreview = signal<PowerPreview | null>(null);
   readonly roll = signal<AttackRoll | null>(null);
   readonly d20 = signal<number[]>([]);
   /** Muda a cada jogada nova; o painel limpa os campos dos dados. */
@@ -43,12 +53,12 @@ export class ActionStore {
   /** Resultado da última ação concluída, para o Mestre ler em voz alta. */
   readonly outcome = signal('');
 
-  readonly chosen = computed(() => this.attackIndex() !== null || this.spell() !== null);
+  readonly chosen = computed(() => this.attackIndex() !== null || this.spell() !== null || this.power() !== null);
   /** Ataque (arma ou magia com jogada de ataque) tem um alvo; as outras magias têm área ou uma lista de alvos. */
   readonly isAttack = computed(() => this.attackIndex() !== null || !!this.spell()?.attackRoll);
   readonly hasArea = computed(() => !!this.spell()?.shape && !!this.spell()?.sizeM && !this.isAttack());
   readonly attack = computed<Attack | null>(() => this.options()?.attacks[this.attackIndex() ?? -1]?.attack ?? null);
-  readonly aiming = computed(() => this.open() && this.chosen() && !this.roll());
+  readonly aiming = computed(() => this.open() && this.chosen() && !this.roll() && this.power()?.targets !== 'SELF');
   readonly area = computed(() => (this.open() && this.hasArea() ? (this.spellPreview()?.area ?? null) : null));
   readonly affected = computed(() =>
     (this.spellPreview()?.targets ?? []).filter((t) => !this.excluded().includes(t.tokenId)));
@@ -56,7 +66,7 @@ export class ActionStore {
     if (!this.open()) {
       return [];
     }
-    return this.isAttack() ? [this.targetId()].filter((id): id is string => !!id) : this.affected().map((t) => t.tokenId);
+    return this.power() ? this.targetIds() : this.isAttack() ? [this.targetId()].filter((id): id is string => !!id) : this.affected().map((t) => t.tokenId);
   });
 
   constructor() {
@@ -73,7 +83,8 @@ export class ActionStore {
         if (!q || !scene) {
           return of(null);
         }
-        const answer: Observable<AttackResponse | SpellPreview> = 'attack' in q ? this.api.attack(scene, q.attack) : this.api.previewSpell(scene, q.spell);
+        const answer: Observable<AttackResponse | SpellPreview | PowerPreview> = 'attack' in q ? this.api.attack(scene, q.attack)
+          : 'spell' in q ? this.api.previewSpell(scene, q.spell) : this.api.previewPower(scene, this.actorId, q.power);
         return answer.pipe(catchError((e) => {
           this.table.notify(errorMessage(e));
           return of(null);
@@ -82,7 +93,8 @@ export class ActionStore {
       takeUntilDestroyed(),
     ).subscribe((r) => {
       this.attackPreview.set(r && 'preview' in r ? r.preview : null);
-      this.spellPreview.set(r && 'targets' in r ? r : null);
+      this.powerPreview.set(r && 'power' in r ? r : null);
+      this.spellPreview.set(r && 'targets' in r && !('power' in r) ? r : null);
     });
   }
 
@@ -125,6 +137,8 @@ export class ActionStore {
   clear(): void {
     this.attackIndex.set(null);
     this.spell.set(null);
+    this.power.set(null);
+    this.ignoreDefenses.set(false);
     this.slotLevel.set(null);
     this.spendSlot.set(true);
     this.targetId.set(null);
@@ -149,8 +163,41 @@ export class ActionStore {
     this.slotLevel.set(spell.level || null);
   }
 
+  choosePower(power: Power): void {
+    this.clear();
+    this.outcome.set('');
+    this.power.set(power);
+    this.powerCost.set(power.cost || 1);
+    this.refresh();
+  }
+
+  setPowerCost(cost: number): void {
+    this.powerCost.set(cost);
+    this.refresh();
+  }
+
+  toggleRider(id: string): void {
+    // Destruição Divina gasta um espaço por golpe: escolher um nível solta o outro.
+    const exclusive = (x: string) => x !== id && x.startsWith('destruicao-') && id.startsWith('destruicao-');
+    this.riders.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids.filter((x) => !exclusive(x)), id]));
+  }
+
+  usePower(amount: number | null, amounts: Record<string, number>, saves: Record<string, number>): void {
+    const request = { ...this.powerRequest(), amount, amounts, saves };
+    const actor = this.actorId;
+    this.table.run((api, scene) => api.usePower(scene, actor, request), (b) => {
+      this.clear();
+      this.outcome.set(b.chronicle[0]?.message ?? '');
+    });
+  }
+
   aim(at: Aim): void {
-    if (this.isAttack()) {
+    if (this.power()?.targets === 'ONE') {
+      if (at.tokenId) {
+        this.targetIds.set([at.tokenId]);
+        this.refresh();
+      }
+    } else if (this.isAttack()) {
       if (at.tokenId) {
         this.targetId.set(at.tokenId);
         this.outcome.set('');
@@ -201,13 +248,15 @@ export class ActionStore {
     this.resolve({ ...this.attackRequest(), d20 });
   }
 
-  applyDamage(damageDice: number | null): void {
-    this.resolve({ ...this.attackRequest(), d20: this.d20(), damageDice });
+  /** damageDice é a soma dos dados da arma; extraDamage traz as outras parcelas por id. */
+  applyDamage(damageDice: number, extraDamage: Record<string, number>): void {
+    this.resolve({ ...this.attackRequest(), d20: this.d20(), damageDice, extraDamage, forceFactor: this.forceFactor() });
   }
 
   cast(saves: Record<string, number>, dice: number | null): void {
     const at = this.point() ?? { x: 0, y: 0 };
-    const request = { ...this.spellRequest(at), targetIds: this.affected().map((t) => t.tokenId), saves, dice };
+    const request = { ...this.spellRequest(at), targetIds: this.affected().map((t) => t.tokenId), saves, dice,
+      ignoreDefenses: this.ignoreDefenses() };
     this.table.run((api, scene) => api.cast(scene, request), (b) => {
       this.clear();
       this.outcome.set(b.chronicle[0]?.message ?? '');
@@ -231,6 +280,7 @@ export class ActionStore {
           this.resetRoll();
           this.refresh();
         } else {
+          this.riders.set((r.roll?.parts ?? []).filter((p) => p.optional && p.selected).map((p) => p.id));
           this.roll.set(r.roll);
         }
       },
@@ -246,10 +296,14 @@ export class ActionStore {
     this.roll.set(null);
     this.d20.set([]);
     this.forceMode.set(null);
+    this.forceFactor.set(null);
+    this.riders.set([]);
   }
 
   private refresh(): void {
-    if (this.isAttack()) {
+    if (this.power()) {
+      this.queries.next({ power: this.powerRequest() });
+    } else if (this.isAttack()) {
       this.queries.next(this.targetId() ? { attack: this.attackRequest() } : null);
     } else if (this.hasArea()) {
       this.queries.next(this.point() ? { spell: this.spellRequest(this.point()!) } : null);
@@ -263,6 +317,11 @@ export class ActionStore {
       attackerId: this.actorId, targetId: this.targetId()!, attack: this.attackIndex(), spellId: this.spell()?.id ?? null,
       slotLevel: this.slotLevel(), spendSlot: !!this.spell() && this.spendSlot(), cover: this.cover(), forceMode: this.forceMode(),
     };
+  }
+
+  private powerRequest(): PowerRequest {
+    const p = this.power()!;
+    return { powerId: p.id, cost: p.variableCost ? this.powerCost() : null, targetIds: this.targetIds() };
   }
 
   private spellRequest(at: { x: number; y: number }): SpellRequest {

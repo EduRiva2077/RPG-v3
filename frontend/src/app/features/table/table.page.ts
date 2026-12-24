@@ -6,7 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import { Character, Forge } from '../../core/character.models';
-import { CellLayer, SceneRequest, TokenRequest, TravelingCharacter, TurnAction } from '../../core/models';
+import { ActiveEffect, CellLayer, SceneRequest, Token, TokenRequest, TravelingCharacter, TurnAction } from '../../core/models';
 import { media, ultrawide } from '../../core/screen';
 import { SceneFormComponent } from '../campaign/scene-form.component';
 import { ActionPanelComponent } from './action-panel.component';
@@ -249,9 +249,24 @@ export class TablePage implements OnInit {
     }
   }
 
-  changeHitPoints(delta: number): void {
+  changeHitPoints(h: { delta: number; damageType: string | null; magical: boolean }): void {
     const id = this.store.selectedId()!;
-    this.store.run((api, scene) => api.hitPoints(scene, id, delta));
+    this.store.run((api, scene) => api.hitPoints(scene, id, h.delta, h.delta < 0 ? h.damageType : null, h.magical));
+  }
+
+  setExhaustion(level: number): void {
+    const id = this.store.selectedId()!;
+    this.store.run((api, scene) => api.setExhaustion(scene, id, level));
+  }
+
+  addEffect(effect: ActiveEffect): void {
+    const id = this.store.selectedId()!;
+    this.store.run((api, scene) => api.addEffect(scene, id, effect));
+  }
+
+  removeEffect(effectId: string): void {
+    const id = this.store.selectedId()!;
+    this.store.run((api, scene) => api.removeEffect(scene, id, effectId));
   }
 
   temporaryHitPoints(amount: number): void {
@@ -316,6 +331,14 @@ export class TablePage implements OnInit {
 
   endCombat(): void {
     this.store.run((api, scene) => api.endCombat(scene), () => this.givingExperience.set(this.spoils()));
+  }
+
+  /** Uma linha para a ficha: "Resiste a fogo. Imune a veneno." */
+  defenses(t: Token): string {
+    const d = t.currentDefenses;
+    return [d.resist.length ? `Resiste a ${d.resist.join(', ')}` : '', d.immune.length ? `Imune a ${d.immune.join(', ')}` : '',
+      d.vulnerable.length ? `Vulnerável a ${d.vulnerable.join(', ')}` : '', d.magicResistance ? 'Resistência à magia' : '']
+      .filter(Boolean).join('. ');
   }
 
   signed(n: number): string {

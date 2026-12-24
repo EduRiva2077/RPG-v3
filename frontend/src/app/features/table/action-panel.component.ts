@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { damageText, spellLevel } from '../../core/compendium';
-import { Attack, Cover, RollMode, Spell, Token, TurnAction } from '../../core/models';
+import { Attack, Cover, DamagePart, Pool, PowerCost, PowerOption, RollMode, Spell, Token, TurnAction } from '../../core/models';
 import { ActionStore } from './action.store';
 import { TableStore } from './table.store';
+
+const COSTS: Record<PowerCost, string> = { FREE: 'Livre', ACTION: 'Ação', BONUS: 'Ação bônus', REACTION: 'Reação' };
+const FACTORS: Record<number, string> = { 0: 'imune', 0.5: 'metade', 2: 'dobro' };
 
 const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem', DISADVANTAGE: 'Desvantagem' };
 
@@ -25,7 +28,6 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
               <li [class.spent]="t.reactionUsed">Reação</li>
             </ul>
           }
-          @if (t.kiMax) { <p class="muted">Chi: <strong>{{ t.ki }}</strong> de {{ t.kiMax }}</p> }
         }
         @for (g of groups(); track g.title) {
           <h3>{{ g.title }}</h3>
@@ -34,6 +36,25 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
             @for (x of g.items; track x.index) {
               <li><button type="button" [disabled]="!!x.option.blocked" (click)="a.chooseAttack(x.index)">
                 <strong>{{ x.option.attack.name }}</strong><span class="muted">{{ g.blocked ? summary(x.option.attack) : (x.option.blocked ?? summary(x.option.attack)) }}</span></button></li>
+            }
+          </ul>
+        }
+        @if (o.powers.length) {
+          <h3>Poderes</h3>
+          @if (pools().length) {
+            <ul class="pools">
+              @for (p of pools(); track p.pool.id) {
+                <li><span>{{ p.pool.label }} <small class="muted">descanso {{ p.pool.recovery === 'SHORT' ? 'curto' : 'longo' }}</small></span>
+                  <button type="button" class="btn" [attr.aria-label]="'Gastar ' + p.pool.label" [disabled]="table.busy() || p.used >= p.pool.max" (click)="setUsed(p.pool.id, p.used + 1)">−</button>
+                  <strong>{{ p.pool.max - p.used }}/{{ p.pool.max }}</strong>
+                  <button type="button" class="btn" [attr.aria-label]="'Recuperar ' + p.pool.label" [disabled]="table.busy() || !p.used" (click)="setUsed(p.pool.id, p.used - 1)">+</button></li>
+              }
+            </ul>
+          }
+          <ul class="list">
+            @for (x of o.powers; track x.power.id) {
+              <li><button type="button" [disabled]="!!x.blocked" (click)="a.choosePower(x.power)">
+                <strong>{{ x.power.name }}</strong><span class="muted">{{ x.blocked ?? costLabel[x.power.economy] }}</span></button></li>
             }
           </ul>
         }
@@ -78,7 +99,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
       } @else { <p class="muted">Carregando ações…</p> }
     } @else {
       <button type="button" class="btn quiet back" (click)="a.clear()">← Outras ações</button>
-      <h3 class="title">{{ a.attack()?.name ?? a.spell()?.name }}</h3>
+      <h3 class="title">{{ a.attack()?.name ?? a.spell()?.name ?? a.power()?.name }}</h3>
 
       @if (a.spell(); as s) {
         <p class="muted">{{ level(s.level) }}. {{ s.castingTime }}. Alcance {{ s.range }}. {{ s.duration }}.</p>
@@ -93,7 +114,45 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
         }
       }
 
-      @if (a.isAttack()) {
+      @if (a.power(); as w) {
+        <p class="muted">{{ w.source }}. {{ costLabel[w.economy] }}@if (w.rangeM) {, alcance {{ num(w.rangeM) }} m}.</p>
+        @if (w.note) { <p>{{ w.note }}</p> }
+        @if (w.variableCost && w.pool) {
+          <label class="field"><span>Quantos usos gastar</span>
+            <input type="number" min="1" [max]="w.pool.max" [ngModel]="a.powerCost()" (ngModelChange)="$event > 0 && a.setPowerCost($event)" /></label>
+        }
+        @if (w.targets !== 'SELF') { <p class="hint">{{ w.targets === 'ONE' ? 'Clique no alvo no mapa.' : 'Clique nos alvos no mapa. Clique de novo para tirar.' }}</p> }
+        @if (a.powerPreview(); as p) {
+          @if (p.blocked && (w.targets === 'SELF' || p.targets.length)) { <p class="error" role="alert">{{ p.blocked }}.</p> }
+          @if (w.saveAbility) { <p class="versus">Resistência de <strong>{{ w.saveAbility }}</strong>, CD <strong>{{ w.saveDc }}</strong>
+            @if (w.halfOnSave) { <span class="muted">(metade se passar)</span> }</p> }
+          @if (p.budget !== null) { <p>Reparta até <strong>{{ p.budget }}</strong> PV.</p> }
+          <ul class="targets">
+            @for (t of w.targets === 'SELF' && !w.saveAbility && p.budget === null ? [] : p.targets; track t.tokenId) {
+              <li><span>{{ t.name }} @if (t.note) { <small class="muted">{{ t.note }}</small> }</span>
+                @if (w.saveAbility) {
+                  <label class="save"><span class="muted">d20 {{ signed(t.saveBonus ?? 0) }}</span>
+                    <input type="number" min="1" max="20" inputmode="numeric" [attr.aria-label]="'d20 de ' + t.name" [ngModel]="saves()[t.tokenId]" (ngModelChange)="setSave(t.tokenId, $event)" /></label>
+                }
+                @if (p.budget !== null) {
+                  <label class="save"><span class="muted">PV</span>
+                    <input type="number" min="0" [max]="p.budget" inputmode="numeric" [attr.aria-label]="'PV para ' + t.name" [ngModel]="amounts()[t.tokenId]" (ngModelChange)="setAmount(t.tokenId, $event)" /></label>
+                }
+              </li>
+            }
+          </ul>
+          <form class="dice" (submit)="$event.preventDefault(); usePower()">
+            @if (w.dice) {
+              <label class="field"><span>Role {{ w.dice }} e some os dados</span>
+                <input type="number" name="power" min="0" max="999" inputmode="numeric" [ngModel]="damage()" (ngModelChange)="damage.set($event)" /></label>
+            }
+            <button class="btn primary" [disabled]="!powerReady() || table.busy()">Usar</button>
+          </form>
+          @if (w.amount !== 'NONE' && w.amount !== 'BUDGET') {
+            <p class="muted">@if (w.bonus) { O sistema {{ w.dice ? 'soma' : 'aplica' }} {{ w.dice ? signed(w.bonus) : w.bonus }}. } {{ w.amount === 'HEAL' ? 'Cura' : w.amount === 'TEMPORARY' ? 'PV temporários' : 'Dano: ' + (w.damageType ?? 'sem tipo') }}.</p>
+          }
+        }
+      } @else if (a.isAttack()) {
         @let r = a.roll();
         @if (a.attackPreview(); as p) {
           <p class="versus"><strong>{{ targetName() }}</strong> <span class="muted">a {{ num(p.distanceM) }} m, CA {{ p.targetArmorClass }}</span></p>
@@ -101,18 +160,31 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
             <p class="error" role="alert">{{ p.reason }}.@if (p.reason === 'Fora de alcance') { Alcance: {{ p.rangeText }}. }</p>
           } @else if (r) {
             <p class="result" [class.crit]="r.critical">{{ r.critical ? 'Acerto crítico!' : 'Acertou!' }} <span class="muted">Total {{ r.total }}</span></p>
-            <form class="dice" (submit)="$event.preventDefault(); a.applyDamage(damage())">
-              @if (r.dice) {
-                <label class="field"><span>Role {{ r.dice }} e some os dados</span>
-                  <input type="number" name="damage" min="0" max="999" inputmode="numeric" autofocus
-                         [ngModel]="damage()" (ngModelChange)="damage.set($event)" /></label>
+            <form class="dice" (submit)="$event.preventDefault(); applyDamage(r.parts)">
+              @if (optional(r.parts).length) {
+                <div class="riders" role="group" aria-label="Somar ao dano">
+                  @for (x of optional(r.parts); track x.id) {
+                    <button type="button" class="btn" [class.on]="a.riders().includes(x.id)" [attr.aria-pressed]="a.riders().includes(x.id)" (click)="a.toggleRider(x.id)">{{ x.label }}</button>
+                  }
+                </div>
               }
-              <button class="btn primary" [disabled]="(r.dice && damage() === null) || table.busy()">Aplicar dano</button>
+              @for (x of used(r.parts); track x.id) {
+                <div class="part">
+                  @if (x.dice) {
+                    <label class="field"><span>{{ $first ? 'Role ' + x.dice + ' e some os dados' : x.label + ': role ' + x.dice }}</span>
+                      <input type="number" [name]="x.id" min="0" max="999" inputmode="numeric" [autofocus]="$first"
+                             [ngModel]="rolled()[x.id]" (ngModelChange)="setRolled(x.id, $event)" /></label>
+                  } @else if (!$first) { <span>{{ x.label }}</span> }
+                  <span class="muted">{{ x.bonus ? signed(x.bonus) : '' }} {{ x.type }}
+                    @if (factor[x.factor] && a.forceFactor() === null) { <strong class="warn">{{ factor[x.factor] }}</strong> }</span>
+                </div>
+              }
+              <label class="field"><span>Defesas do alvo</span>
+                <select name="factor" [ngModel]="a.forceFactor()" (ngModelChange)="a.forceFactor.set($event)">
+                  <option [ngValue]="null">Pela ficha</option><option [ngValue]="1">Dano normal</option><option [ngValue]="0.5">Metade</option>
+                  <option [ngValue]="2">Dobro</option><option [ngValue]="0">Nenhum dano</option></select></label>
+              <button class="btn primary" [disabled]="!rolledAll(r.parts) || table.busy()">Aplicar dano</button>
             </form>
-            <p class="muted">
-              @if (r.damageBonus) { O sistema soma {{ signed(r.damageBonus) }}. }
-              @if (p.damageType) { Dano: {{ p.damageType }}. }
-            </p>
           } @else {
             <div class="row" role="group" aria-label="Jogada">
               @for (m of modes; track m) {
@@ -150,7 +222,8 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
               @for (t of p.targets; track t.tokenId) {
                 <li [class.out]="a.excluded().includes(t.tokenId)">
                   <label class="check"><input type="checkbox" [checked]="!a.excluded().includes(t.tokenId)" (change)="a.toggleTarget(t.tokenId)" />
-                    <span>{{ t.name }} @if (t.note) { <small class="muted">{{ t.note }}</small> }</span></label>
+                    <span>{{ t.name }} @if (t.note) { <small class="muted">{{ t.note }}</small> }
+                      @if (factor[t.factor] && !a.ignoreDefenses()) { <small class="warn">{{ factor[t.factor] }}</small> }</span></label>
                   @if (p.saveAbility && !t.autoFail) {
                     <label class="save"><span class="muted">d20 {{ signed(t.saveBonus ?? 0) }}</span>
                       <input type="number" min="1" max="20" inputmode="numeric" [attr.aria-label]="'d20 de ' + t.name"
@@ -159,6 +232,9 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
                 </li>
               }
             </ul>
+            @if (resisted()) {
+              <label class="check"><input type="checkbox" [checked]="a.ignoreDefenses()" (change)="a.ignoreDefenses.set(!a.ignoreDefenses())" /> Ignorar resistências e imunidades</label>
+            }
           } @else { <p class="hint">Ninguém na área.</p> }
         }
         @if (a.hasArea() && !a.point()) { <p class="hint">Clique no mapa para fixar a área.</p> }
@@ -205,6 +281,15 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
     .slot { flex: 1; }
     .dice .field { flex: 1; min-width: 5rem; }
     .dice input { font-size: 1.3rem; font-weight: 700; }
+    .riders { display: flex; flex-wrap: wrap; gap: .4rem; width: 100%; }
+    .riders .btn { white-space: normal; min-height: 2.2rem; }
+    .part { display: flex; align-items: end; gap: .6rem; width: 100%; }
+    .part > span:last-child { padding-bottom: .6rem; }
+    .pools { display: grid; gap: .3rem; }
+    .pools li { display: flex; align-items: center; gap: .4rem; }
+    .pools li > span { flex: 1; }
+    .pools small { display: block; line-height: 1; }
+    .pools .btn { min-height: 2rem; padding: 0 .7rem; }
     .versus strong { font-size: 1.15rem; }
     .versus .muted, .result .muted { margin-left: .35rem; }
     .result { font-size: 1.3rem; font-weight: 700; color: var(--moon); }
@@ -230,6 +315,8 @@ export class ActionPanelComponent {
   readonly level = spellLevel;
   readonly modes: RollMode[] = ['DISADVANTAGE', 'NORMAL', 'ADVANTAGE'];
   readonly modeLabel = MODES;
+  readonly costLabel = COSTS;
+  readonly factor = FACTORS;
   readonly covers: { id: Cover; label: string }[] = [
     { id: 'NONE', label: 'Sem cobertura' }, { id: 'HALF', label: 'Meia' }, { id: 'THREE_QUARTERS', label: 'Três quartos' },
   ];
@@ -238,6 +325,28 @@ export class ActionPanelComponent {
   readonly second = signal<number | null>(null);
   readonly damage = signal<number | null>(null);
   readonly saves = signal<Record<string, number>>({});
+  /** PV de cada alvo, quando o poder reparte cura. */
+  readonly amounts = signal<Record<string, number>>({});
+  /** Soma dos dados de cada parcela do dano. */
+  readonly rolled = signal<Record<string, number | null>>({});
+
+  readonly pools = computed(() => {
+    const all = new Map<string, { pool: Pool; used: number }>();
+    for (const { power, used } of this.a.options()?.powers ?? ([] as PowerOption[])) {
+      if (power.pool && power.pool.max < 1000) {
+        all.set(power.pool.id, { pool: power.pool, used });
+      }
+    }
+    return [...all.values()];
+  });
+  readonly resisted = computed(() => this.a.spellPreview()?.targets.some((t) => FACTORS[t.factor]) ?? false);
+  readonly powerReady = computed(() => {
+    const p = this.a.powerPreview();
+    const sum = Object.values(this.amounts()).reduce((x, y) => x + (y || 0), 0);
+    return !!p && !p.blocked && (!p.power.dice || this.damage() !== null)
+      && (p.budget === null || (sum > 0 && sum <= p.budget))
+      && (!p.power.saveAbility || p.targets.every((t) => this.d20(this.saves()[t.tokenId])));
+  });
 
   readonly spells = computed(() => [...(this.a.options()?.spells ?? [])]
     .sort((x, y) => x.spell.level - y.spell.level || x.spell.name.localeCompare(y.spell.name)));
@@ -268,6 +377,8 @@ export class ActionPanelComponent {
     // Os campos são de uma jogada só: limpam quando ela é aplicada ou a ação muda.
     effect(() => {
       this.a.attempt();
+      this.amounts.set({});
+      this.rolled.set({});
       this.first.set(null);
       this.second.set(null);
       this.damage.set(null);
@@ -289,6 +400,43 @@ export class ActionPanelComponent {
     if (this.ready()) {
       this.a.cast(this.saves(), this.damage());
     }
+  }
+
+  optional(parts: DamagePart[]): DamagePart[] {
+    return parts.filter((p) => p.optional);
+  }
+
+  used(parts: DamagePart[]): DamagePart[] {
+    return parts.filter((p) => !p.optional || this.a.riders().includes(p.id));
+  }
+
+  rolledAll(parts: DamagePart[]): boolean {
+    return this.used(parts).every((p) => !p.dice || typeof this.rolled()[p.id] === 'number');
+  }
+
+  applyDamage(parts: DamagePart[]): void {
+    if (this.rolledAll(parts)) {
+      const [weapon, ...extra] = this.used(parts);
+      this.a.applyDamage(this.rolled()[weapon.id] ?? 0, Object.fromEntries(extra.map((p) => [p.id, this.rolled()[p.id] ?? 0])));
+    }
+  }
+
+  setRolled(id: string, value: number | null): void {
+    this.rolled.update((r) => ({ ...r, [id]: value }));
+  }
+
+  usePower(): void {
+    if (this.powerReady()) {
+      this.a.usePower(this.damage(), this.amounts(), this.saves());
+    }
+  }
+
+  setAmount(id: string, value: number): void {
+    this.amounts.update((s) => ({ ...s, [id]: value || 0 }));
+  }
+
+  setUsed(pool: string, used: number): void {
+    this.table.run((api, scene) => api.setResource(scene, this.token().id, pool, used));
   }
 
   setSave(id: string, value: number): void {

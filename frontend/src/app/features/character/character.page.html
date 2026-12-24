@@ -17,18 +17,38 @@
             </div>
             <div class="grid">
               <label class="field"><span>Classe</span>
-                <select name="characterClass" [(ngModel)]="s.characterClass"><option [ngValue]="null">Sem classe</option>
+                <select name="characterClass" [(ngModel)]="s.characterClass" (ngModelChange)="s.subclass = null"><option [ngValue]="null">Sem classe</option>
                   @for (c of classes(); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }</select></label>
-              <label class="field"><span>Nível</span><input type="number" name="level" required min="1" max="20" [(ngModel)]="level" /></label>
+              <label class="field"><span>{{ s.otherClasses.length ? 'Nível total' : 'Nível' }}</span><input type="number" name="level" required min="1" max="20" [(ngModel)]="level" /></label>
               <label class="field"><span>Raça</span>
                 <select name="race" [(ngModel)]="s.race" (ngModelChange)="pickRace($event)">
                   @for (r of options()?.races; track r.id) { <option [value]="r.id">{{ r.label }}</option> }</select></label>
-              <label class="field"><span>Arquétipo</span><input name="subclass" maxlength="80" [(ngModel)]="s.subclass" /></label>
+              <label class="field"><span>Subclasse</span>
+                <select name="subclass" [disabled]="!s.characterClass" [(ngModel)]="s.subclass"><option [ngValue]="null">Ainda não escolhida</option>
+                  @for (x of subclasses(s.characterClass, s.subclass); track x) { <option [ngValue]="x">{{ x }}</option> }</select></label>
               <label class="field"><span>Antecedente</span><input name="background" maxlength="80" [(ngModel)]="s.background" /></label>
               <label class="field"><span>Tendência</span><input name="alignment" maxlength="40" [(ngModel)]="s.alignment" /></label>
               <label class="field"><span>Jogador</span><input name="playerName" maxlength="80" autocomplete="off" [(ngModel)]="s.playerName" /></label>
               <label class="field"><span>Experiência</span><input type="number" name="experience" required min="0" max="9999999" [(ngModel)]="experience" /></label>
             </div>
+            @if (s.characterClass) {
+              @for (c of s.otherClasses; track $index) {
+                <div class="grid multi" role="group" [attr.aria-label]="'Classe extra ' + ($index + 1)">
+                  <label class="field"><span>Também é</span>
+                    <select [name]="'mc' + $index" [(ngModel)]="c.characterClass" (ngModelChange)="c.subclass = null">
+                      @for (x of freeClasses(c.characterClass); track x.id) { <option [value]="x.id">{{ x.label }}</option> }</select></label>
+                  <label class="field"><span>Nível nesta classe</span><input type="number" [name]="'ml' + $index" required min="1" max="19" [(ngModel)]="c.level" /></label>
+                  <label class="field"><span>Subclasse</span>
+                    <select [name]="'ms' + $index" [(ngModel)]="c.subclass"><option [ngValue]="null">Ainda não escolhida</option>
+                      @for (x of subclasses(c.characterClass, c.subclass); track x) { <option [ngValue]="x">{{ x }}</option> }</select></label>
+                  <button type="button" class="btn quiet" (click)="removeClass($index)">Tirar classe</button>
+                </div>
+              }
+              <p class="multi-foot">
+                <button type="button" class="btn" [disabled]="level >= 20 || s.otherClasses.length > 10" (click)="addClass()">Adicionar outra classe</button>
+                @if (s.otherClasses.length) { <span class="muted">{{ classInfo()?.label }}: {{ mainLevel() }}º nível.</span> }
+              </p>
+            }
           </section>
 
           <section class="panel">
@@ -81,7 +101,10 @@
             @if (forge().attacks.length) {
               <tebm-picker label="Ataques da forja" placeholder="Nome do ataque" [options]="attackOptions()" [value]="picked().attacks" (valueChange)="pick('attacks', $event)" />
             }
-            <p class="muted">Falta alguma coisa? <a [routerLink]="['/campanhas', campaignId(), 'forja']">Crie armas, magias e ataques na forja</a>.</p>
+            @if (forge().powers.length) {
+              <tebm-picker label="Poderes da forja" placeholder="Nome do poder" [options]="powerOptions()" [value]="picked().powers" (valueChange)="pick('powers', $event)" />
+            }
+            <p class="muted">Falta alguma coisa? <a [routerLink]="['/campanhas', campaignId(), 'forja']">Crie armas, magias, ataques e poderes na forja</a>.</p>
             <details [open]="exceptions()">
               <summary>Exceções da raça, de talentos ou do Mestre</summary>
               <div class="stack">
@@ -92,6 +115,7 @@
                   <label class="check"><input type="checkbox" name="anySpell" [(ngModel)]="s.anySpell" /> Magias fora da classe</label>
                 </div>
                 <tebm-picker label="Proficiência com armas específicas" placeholder="Nome da arma" [options]="anyWeapon()" [value]="picked().extraWeapons" (valueChange)="pick('extraWeapons', $event)" />
+                <tebm-defenses-form [value]="s.defenses" (valueChange)="s.defenses = $event; touch()" />
                 <div class="grid">
                   <label class="field"><span>Ataques por ação</span><input type="number" name="apa" min="1" max="6" placeholder="Pela classe" [(ngModel)]="s.attacksPerAction" /></label>
                   <label class="field"><span>CA fixa</span><input type="number" name="acFixed" min="1" max="50" placeholder="Calculada" [(ngModel)]="s.armorClassOverride" /></label>
@@ -172,6 +196,13 @@
                     <span class="muted">{{ x.blocked ?? signed(x.attack.attackBonus) + ', ' + damage(x.attack) }}</span></li>
                 }
               </ul>
+              @if (c.derived.powers.length) {
+                <h3>Poderes</h3>
+                @for (p of c.derived.powers; track p.id) {
+                  <details><summary>{{ p.name }} <span class="muted">{{ p.pool && p.pool.max < 1000 ? p.pool.max + ' por descanso ' + (p.pool.recovery === 'SHORT' ? 'curto' : 'longo') : 'à vontade' }}</span></summary>
+                    <p class="text">{{ p.source }}. {{ p.note }}</p></details>
+                }
+              }
             </section>
           }
           <section class="panel save">
@@ -184,10 +215,10 @@
               @if (character()) { <button type="button" class="btn quiet" (click)="remove()">Apagar</button> }
             </div>
           </section>
-          @if (features().length) {
+          @for (g of featureGroups(); track g.source) {
             <section class="panel">
-              <h3 class="first">Características de {{ classInfo()?.label }}</h3>
-              @for (x of features(); track x.title + x.level) {
+              <h3 class="first">Características de {{ g.source }}</h3>
+              @for (x of g.items; track x.title + x.level) {
                 <details><summary>{{ x.title }} <span class="muted">{{ x.level }}º</span></summary><p class="text">{{ x.text }}</p></details>
               }
             </section>
