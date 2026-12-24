@@ -44,6 +44,14 @@ export class TableStore {
     });
   }
 
+  /** Volta da ficha ou de outra aba: o que mudou lá aparece aqui. */
+  reload(): void {
+    const scene = this.scene();
+    if (scene && !this.busy() && !this.preview()) {
+      this.api.board(scene.id).subscribe({ next: (b) => this.busy() || this.board.set(b), error: () => undefined });
+    }
+  }
+
   /** Um comando por vez; o resultado substitui a mesa inteira. */
   run(command: (api: Api, sceneId: string) => Observable<Board>, done?: (board: Board) => void): void {
     const scene = this.scene();

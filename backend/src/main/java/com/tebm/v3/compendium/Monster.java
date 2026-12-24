@@ -10,7 +10,7 @@ import java.util.Map;
 /** Bloco de estatísticas do Manual dos Monstros. */
 public record Monster(
         String id, String name, String subtitle, CreatureSize size, int armorClass, int hitPoints, double speedM,
-        String speed, AbilityScores abilities, String challenge, int proficiencyBonus, Map<String, Integer> saves,
+        String speed, AbilityScores abilities, String challenge, int experience, int proficiencyBonus, Map<String, Integer> saves,
         List<Attack> attacks, String details, int page
 ) {
 }

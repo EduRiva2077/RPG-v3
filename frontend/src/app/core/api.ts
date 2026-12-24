@@ -6,6 +6,9 @@ import {
   Monster, MovePreview, OracleAnswer, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
   TokenRequest, TravelingCharacter, TurnAction, Weapon,
 } from './models';
+import {
+  Character, CharacterRequest, Feature, Forge, ForgeKind, LevelUpPreview, SheetCheck, SheetOptions, Spoils,
+} from './character.models';
 
 /** Só conversa com a API; nenhum estado de tela mora aqui. */
 @Injectable({ providedIn: 'root' })
@@ -93,11 +96,70 @@ export class Api {
     return this.http.get<Condition[]>('/api/v1/conditions');
   }
 
-  characters(campaignId: string, exceptScene: string): Observable<TravelingCharacter[]> {
-    return this.http.get<TravelingCharacter[]>(`/api/v1/campaigns/${campaignId}/characters`, { params: { exceptScene } });
+  /** Aliados sem ficha que estão em outra cena. */
+  travelers(campaignId: string, exceptScene: string): Observable<TravelingCharacter[]> {
+    return this.http.get<TravelingCharacter[]>(`/api/v1/campaigns/${campaignId}/travelers`, { params: { exceptScene } });
   }
   bring(sceneId: string, tokenId: string, x: number, y: number): Observable<Board> {
     return this.http.post<Board>(`${this.scene(sceneId)}/tokens/import`, { tokenId, x, y });
+  }
+
+  characters(campaignId: string): Observable<Character[]> {
+    return this.http.get<Character[]>(`/api/v1/campaigns/${campaignId}/characters`);
+  }
+  character(id: string): Observable<Character> {
+    return this.http.get<Character>(`/api/v1/characters/${id}`);
+  }
+  /** id null cria. */
+  saveCharacter(campaignId: string, id: string | null, request: CharacterRequest): Observable<Character> {
+    return id ? this.http.put<Character>(`/api/v1/characters/${id}`, request)
+      : this.http.post<Character>(`/api/v1/campaigns/${campaignId}/characters`, request);
+  }
+  deleteCharacter(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/characters/${id}`);
+  }
+  checkSheet(campaignId: string, request: CharacterRequest): Observable<SheetCheck> {
+    return this.http.post<SheetCheck>(`/api/v1/campaigns/${campaignId}/characters/check`, request);
+  }
+  features(id: string): Observable<Feature[]> {
+    return this.http.get<Feature[]>(`/api/v1/characters/${id}/features`);
+  }
+  gainExperience(id: string, amount: number): Observable<Character> {
+    return this.http.post<Character>(`/api/v1/characters/${id}/experience`, { amount });
+  }
+  levelUpPreview(id: string): Observable<LevelUpPreview> {
+    return this.http.get<LevelUpPreview>(`/api/v1/characters/${id}/level-up`);
+  }
+  /** hitDie null usa o valor médio. */
+  levelUp(id: string, hitDie: number | null, increases: Record<string, number>): Observable<Character> {
+    return this.http.post<Character>(`/api/v1/characters/${id}/level-up`, { hitDie, increases });
+  }
+  placeCharacter(sceneId: string, characterId: string, x: number, y: number): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/characters`, { characterId, x, y });
+  }
+  spoils(sceneId: string): Observable<Spoils> {
+    return this.http.get<Spoils>(`${this.scene(sceneId)}/experience`);
+  }
+  award(sceneId: string, total: number, characterIds: string[], foeIds: string[]): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/experience`, { total, characterIds, foeIds });
+  }
+  temporaryHitPoints(sceneId: string, tokenId: string, amount: number): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/temporary-hit-points`, { amount });
+  }
+  sheetOptions(): Observable<SheetOptions> {
+    return this.http.get<SheetOptions>('/api/v1/compendium/sheet-options');
+  }
+
+  forge(campaignId: string): Observable<Forge> {
+    return this.http.get<Forge>(`/api/v1/campaigns/${campaignId}/homebrew`);
+  }
+  /** id null cria. */
+  saveForged(campaignId: string, kind: ForgeKind, id: string | null, request: object): Observable<{ id: string }> {
+    const url = `/api/v1/campaigns/${campaignId}/homebrew/${kind}`;
+    return id ? this.http.put<{ id: string }>(`${url}/${id}`, request) : this.http.post<{ id: string }>(url, request);
+  }
+  deleteForged(campaignId: string, id: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/campaigns/${campaignId}/homebrew/${id}`);
   }
 
   actions(sceneId: string, tokenId: string): Observable<ActionOptions> {

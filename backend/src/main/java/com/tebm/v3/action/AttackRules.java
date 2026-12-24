@@ -4,9 +4,11 @@ import com.tebm.v3.action.ActionDtos.AttackPreview;
 import com.tebm.v3.action.ActionDtos.AttackRoll;
 import com.tebm.v3.action.ActionDtos.Cover;
 import com.tebm.v3.action.ActionDtos.RollMode;
+import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.token.Attack;
 import com.tebm.v3.token.Condition;
+import com.tebm.v3.token.CreatureSize;
 import com.tebm.v3.token.Stance;
 import com.tebm.v3.token.Token;
 
@@ -48,8 +50,9 @@ final class AttackRules {
         return Math.round((gap + SQUARE_M) * 10) / 10.0;
     }
 
-    static AttackPreview preview(Scene scene, Token attacker, Token target, List<Token> all, Attack attack,
+    static AttackPreview preview(Scene scene, Token attacker, Token target, List<Token> all, AttackOption option,
                                  Cover cover, RollMode forced) {
+        Attack attack = option.attack();
         double distance = distance(scene, attacker, target);
         boolean melee = attack.reachM() != null && distance <= attack.reachM() + EPSILON;
         Double longRange = attack.longRangeM() != null ? attack.longRangeM() : attack.rangeM();
@@ -78,6 +81,9 @@ final class AttackRules {
                 && incapacity(o) == null && !o.getConditions().contains(CEGO)
                 && distance(scene, attacker, o) <= SQUARE_M + EPSILON)) {
             disadvantage.add("inimigo ao lado");
+        }
+        if (option.heavy() && attacker.getSize().ordinal() < CreatureSize.MEDIUM.ordinal()) {
+            disadvantage.add("arma pesada demais para o tamanho");
         }
         for (Condition c : List.of(AMEDRONTADO, CAIDO, CEGO, ENVENENADO, IMPEDIDO)) {
             if (mine.contains(c)) {
@@ -112,12 +118,22 @@ final class AttackRules {
         List<String> notes = new ArrayList<>();
         advantage.forEach(a -> notes.add("Vantagem: " + a));
         disadvantage.forEach(d -> notes.add("Desvantagem: " + d));
+        if (option.precise() && attacker.getCharacterClass() == CharacterClass.LADINO && mode != RollMode.DISADVANTAGE
+                && (mode == RollMode.ADVANTAGE || flanked(scene, attacker, target, all))) {
+            notes.add("Ataque Furtivo: some " + (attacker.getLevel() + 1) / 2 + "d6 ao dano, uma vez por turno");
+        }
         if (autoCritical(target, distance)) {
             notes.add("Acerto é crítico: alvo indefeso a 1,5 m");
         }
         return new AttackPreview(attack.name(), distance, rangeText(attack), reason == null, reason, mode, notes,
                 attack.attackBonus(), target.getArmorClass() + cover.bonus(), attack.dice(), attack.damageBonus(),
                 attack.damageType());
+    }
+
+    /** Outro inimigo do alvo, capaz de lutar, a 1,5 m dele. */
+    private static boolean flanked(Scene scene, Token attacker, Token target, List<Token> all) {
+        return all.stream().anyMatch(o -> !o.getId().equals(attacker.getId()) && o.isHostileTo(target)
+                && incapacity(o) == null && distance(scene, o, target) <= SQUARE_M + EPSILON);
     }
 
     static AttackRoll roll(AttackPreview preview, Token target, List<Integer> d20) {

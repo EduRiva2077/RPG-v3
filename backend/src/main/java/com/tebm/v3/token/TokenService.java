@@ -1,6 +1,7 @@
 package com.tebm.v3.token;
 
 import com.tebm.v3.asset.AssetService;
+import com.tebm.v3.character.CharacterRepository;
 import com.tebm.v3.chronicle.ChronicleService;
 import com.tebm.v3.combat.CombatService;
 import com.tebm.v3.common.NotFoundException;
@@ -8,7 +9,7 @@ import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.movement.MovementRules;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
-import com.tebm.v3.token.TokenDtos.CharacterResponse;
+import com.tebm.v3.token.TokenDtos.TravelerResponse;
 import com.tebm.v3.token.TokenDtos.CreateTokenRequest;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import org.springframework.stereotype.Service;
@@ -29,14 +30,16 @@ public class TokenService {
     private final ChronicleService chronicle;
     private final CombatService combat;
     private final AssetService assets;
+    private final CharacterRepository characters;
 
     public TokenService(TokenRepository tokens, SceneRepository scenes, ChronicleService chronicle,
-                        CombatService combat, AssetService assets) {
+                        CombatService combat, AssetService assets, CharacterRepository characters) {
         this.tokens = tokens;
         this.scenes = scenes;
         this.chronicle = chronicle;
         this.combat = combat;
         this.assets = assets;
+        this.characters = characters;
     }
 
     @Transactional
@@ -49,16 +52,45 @@ public class TokenService {
     @Transactional
     public void edit(UUID sceneId, UUID tokenId, TokenRequest request) {
         assets.requireExists(request.imageAssetId());
-        tokens.require(sceneId, tokenId).edit(request);
+        Token token = tokens.require(sceneId, tokenId);
+        if (token.getCharacterId() != null) {
+            token.setHidden(request.hidden()); // o resto vem da ficha persistente
+        } else {
+            token.edit(request);
+        }
     }
 
     @Transactional
     public void delete(UUID sceneId, UUID tokenId) {
         Scene scene = scenes.require(sceneId);
         Token token = tokens.require(sceneId, tokenId);
+        remove(scene, token);
+    }
+
+    /** Tira do mapa; quem tem ficha guarda nela os PV e recursos de agora. */
+    public void remove(Scene scene, Token token) {
         combat.leave(scene, token);
+        keepVitals(token);
         tokens.delete(token);
-        chronicle.seal(sceneId);
+        chronicle.seal(scene.getId());
+    }
+
+    public void removeAll(UUID sceneId) {
+        tokens.findBySceneIdOrderByCreatedAt(sceneId).forEach(this::keepVitals);
+        tokens.deleteBySceneId(sceneId);
+    }
+
+    private void keepVitals(Token token) {
+        if (token.getCharacterId() != null) {
+            characters.findById(token.getCharacterId()).ifPresent(c -> c.leaveMap(token.state()));
+        }
+    }
+
+    @Transactional
+    public void gainTemporaryHitPoints(UUID sceneId, UUID tokenId, int amount) {
+        Token token = tokens.require(sceneId, tokenId);
+        chronicle.record(scenes.require(sceneId), token.getName() + " recebeu " + amount + " PV temporários.", token);
+        token.gainTemporaryHitPoints(amount);
     }
 
     @Transactional
@@ -82,21 +114,22 @@ public class TokenService {
     /** Texto do dano antes de aplicá-lo. */
     public static String damageMessage(Token token, int amount, boolean critical) {
         String message = token.getName() + " sofreu " + amount + " de dano";
+        int temporary = token.getTemporaryHitPoints();
         if (token.getHitPoints() == 0) {
             return message + (critical ? " crítico" : "") + " caído.";
         }
-        return message + (amount >= token.getHitPoints() ? " e caiu." : ".");
+        return message + (amount >= token.getHitPoints() + temporary ? " e caiu." : ".");
     }
 
     @Transactional(readOnly = true)
-    public List<CharacterResponse> characters(UUID campaignId, UUID exceptScene) {
+    public List<TravelerResponse> travelers(UUID campaignId, UUID exceptScene) {
         Set<String> here = tokens.findBySceneIdOrderByCreatedAt(exceptScene).stream()
                 .map(Token::getName).collect(Collectors.toSet());
-        Map<String, CharacterResponse> latest = new LinkedHashMap<>();
+        Map<String, TravelerResponse> latest = new LinkedHashMap<>();
         for (Scene scene : scenes.findByCampaignIdOrderByCreatedAt(campaignId)) {
             tokens.findBySceneIdOrderByCreatedAt(scene.getId()).stream()
-                    .filter(t -> t.getKind() != TokenKind.ENEMY && !here.contains(t.getName()))
-                    .forEach(t -> latest.put(t.getName(), new CharacterResponse(
+                    .filter(t -> t.getKind() != TokenKind.ENEMY && t.getCharacterId() == null && !here.contains(t.getName()))
+                    .forEach(t -> latest.put(t.getName(), new TravelerResponse(
                             t.getId(), t.getName(), t.getSubtitle(), t.getKind(), scene.getName())));
         }
         return List.copyOf(latest.values());
@@ -106,12 +139,12 @@ public class TokenService {
     public void bring(UUID sceneId, UUID tokenId, double x, double y) {
         Scene scene = scenes.require(sceneId);
         Token original = tokens.findById(tokenId)
-                .filter(t -> scenes.require(t.getSceneId()).getCampaignId().equals(scene.getCampaignId()))
+                .filter(t -> t.getCharacterId() == null && scenes.require(t.getSceneId()).getCampaignId().equals(scene.getCampaignId()))
                 .orElseThrow(() -> new NotFoundException("Personagem não encontrado nesta campanha."));
         place(scene, original.copyTo(sceneId), x, y);
     }
 
-    private UUID place(Scene scene, Token token, double x, double y) {
+    public UUID place(Scene scene, Token token, double x, double y) {
         List<Token> others = tokens.findBySceneIdOrderByCreatedAt(scene.getId());
         MovementRules.Point spot = MovementRules.nearestFreeSpot(scene, token, others, x, y)
                 .orElseThrow(() -> new RuleViolationException("Não há espaço livre no mapa para este token."));

@@ -6,6 +6,7 @@ import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
 import com.tebm.v3.token.Token;
 import com.tebm.v3.token.TokenRepository;
+import com.tebm.v3.token.TurnUse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,7 @@ public class CombatService {
         if (order.isEmpty()) {
             throw new RuleViolationException("Informe a iniciativa de pelo menos um participante.");
         }
+        order.forEach(t -> t.setTurnUse(TurnUse.FRESH)); // reações gastas no combate anterior
         beginTurn(scene, order.getFirst(), 1, "O combate começou. Turno de " + order.getFirst().getName() + ".");
     }
 

@@ -30,7 +30,7 @@ const ICON_BY_TYPE: Record<string, string> = {
     <ul class="entries">
       @for (m of found().slice(0, shown); track m.id) {
         <li><button type="button" [disabled]="busy()" (click)="pick.emit(sheet(m))">
-          <strong>{{ m.name }}</strong><span class="muted">ND {{ m.challenge }}, CA {{ m.armorClass }}, {{ m.hitPoints }} PV</span>
+          <strong>{{ m.name }}</strong><span class="muted">ND {{ m.challenge }}, {{ m.experience }} XP, CA {{ m.armorClass }}, {{ m.hitPoints }} PV</span>
         </button></li>
       } @empty { <li class="muted empty">{{ monsters() ? 'Nenhuma criatura com esse nome.' : 'Abrindo o bestiário…' }}</li> }
     </ul>
@@ -69,6 +69,7 @@ export class BestiaryComponent {
       imageAssetId: null, hidden: false, maxHitPoints: m.hitPoints, armorClass: m.armorClass, speedM: m.speedM,
       initiative: null, abilities: m.abilities, notes: m.details, level: 0, characterClass: null,
       proficiencyBonus: m.proficiencyBonus, saveBonuses: m.saves, attacks: m.attacks, weapons: [], spells: [],
+      experiencePoints: m.experience,
     };
   }
 }

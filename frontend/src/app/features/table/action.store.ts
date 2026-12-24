@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subject, catchError, of, switchMap, throttleTime } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
@@ -47,7 +47,7 @@ export class ActionStore {
   /** Ataque (arma ou magia com jogada de ataque) tem um alvo; as outras magias têm área ou uma lista de alvos. */
   readonly isAttack = computed(() => this.attackIndex() !== null || !!this.spell()?.attackRoll);
   readonly hasArea = computed(() => !!this.spell()?.shape && !!this.spell()?.sizeM && !this.isAttack());
-  readonly attack = computed<Attack | null>(() => this.options()?.attacks[this.attackIndex() ?? -1] ?? null);
+  readonly attack = computed<Attack | null>(() => this.options()?.attacks[this.attackIndex() ?? -1]?.attack ?? null);
   readonly aiming = computed(() => this.open() && this.chosen() && !this.roll());
   readonly area = computed(() => (this.open() && this.hasArea() ? (this.spellPreview()?.area ?? null) : null));
   readonly affected = computed(() =>
@@ -60,6 +60,12 @@ export class ActionStore {
   });
 
   constructor() {
+    // Cada mudança na mesa pode gastar a ação ou liberar um golpe extra.
+    effect(() => {
+      if (this.table.board() && untracked(this.open)) {
+        untracked(() => this.loadOptions());
+      }
+    });
     this.queries.pipe(
       throttleTime(60, undefined, { leading: true, trailing: true }),
       switchMap((q) => {
@@ -88,9 +94,25 @@ export class ActionStore {
       this.options.set(null);
     }
     this.actorId = token.id;
-    this.api.actions(this.table.scene()!.id, token.id).subscribe({
-      next: (o) => this.actorId === token.id && this.options.set(o),
-      error: (e) => this.table.notify(errorMessage(e)),
+    this.loadOptions();
+  }
+
+  private loadOptions(): void {
+    const id = this.actorId;
+    const scene = this.table.scene()!.id;
+    this.api.actions(scene, id).subscribe({
+      next: (o) => {
+        if (this.actorId !== id) {
+          return;
+        }
+        this.options.set(o);
+        // Acabaram os ataques desta opção: volta à lista, onde os golpes liberados aparecem.
+        if (!this.roll() && this.attackIndex() !== null && o.attacks[this.attackIndex()!]?.blocked) {
+          this.clear();
+        }
+      },
+      // O token pode ter saído da mesa entre um comando e outro.
+      error: () => this.actorId === id && this.options.set(null),
     });
   }
 

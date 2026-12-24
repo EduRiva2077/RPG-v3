@@ -40,4 +40,17 @@ final class TokenColumns {
             super(new TypeReference<>() { });
         }
     }
+
+    /** Coluna nula = turno ainda sem gastos. */
+    @Converter
+    static class Use extends JsonColumn<TurnUse> {
+        Use() {
+            super(new TypeReference<>() { });
+        }
+
+        @Override
+        public TurnUse convertToEntityAttribute(String value) {
+            return value == null ? TurnUse.FRESH : super.convertToEntityAttribute(value);
+        }
+    }
 }

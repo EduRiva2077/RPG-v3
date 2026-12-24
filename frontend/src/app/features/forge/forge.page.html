@@ -1,0 +1,134 @@
+<main class="moonlit">
+  <div class="shell">
+    <a class="muted" [routerLink]="['/campanhas', campaignId()]">Voltar para a campanha</a>
+    <h1>Forja</h1>
+    <div class="tabs" role="group" aria-label="O que criar">
+      @for (k of kinds; track k.id) {
+        <button type="button" class="btn" [class.on]="kind() === k.id" [attr.aria-pressed]="kind() === k.id" (click)="show(k.id)">{{ k.label }}</button>
+      }
+    </div>
+
+    <div class="columns">
+      <section class="panel list" [attr.aria-label]="current().label">
+        <ul class="entries">
+          @for (i of items(); track i.id) {
+            <li><button type="button" [class.on]="editing() === i.id" (click)="edit(i.id)">
+              <strong>{{ i.name }}</strong><span class="muted">{{ i.hint }}</span></button></li>
+          } @empty { <li class="entry muted">{{ current().hint }}</li> }
+        </ul>
+        @if (editing()) { <button type="button" class="btn new" (click)="reset()">Criar {{ current().one === 'ataque' ? 'outro' : 'outra' }} {{ current().one }}</button> }
+      </section>
+
+      <form class="panel" #f="ngForm" (ngSubmit)="save()">
+        <h2>{{ editing() ? 'Editar' : 'Criar' }} {{ current().one }}</h2>
+        <datalist id="damage-types">@for (t of damageTypes; track t) { <option [value]="t"></option> }</datalist>
+
+        @switch (kind()) {
+          @case ('weapons') {
+            <label class="field"><span>Nome</span><input name="wname" required maxlength="80" autocomplete="off" [(ngModel)]="weapon.name" /></label>
+            <div class="grid">
+              <label class="field"><span>Proficiência</span>
+                <select name="martial" [(ngModel)]="weapon.martial"><option [ngValue]="false">Arma simples</option><option [ngValue]="true">Arma marcial</option></select></label>
+              <label class="field"><span>Tipo</span>
+                <select name="ranged" [(ngModel)]="weapon.ranged"><option [ngValue]="false">Corpo a corpo</option><option [ngValue]="true">À distância</option></select></label>
+              <label class="field"><span>Dano</span><input name="wdice" required [pattern]="dicePattern" placeholder="1d8" [(ngModel)]="weapon.dice" /></label>
+              <label class="field"><span>Tipo de dano</span><input name="wtype" required maxlength="30" list="damage-types" [(ngModel)]="weapon.damageType" /></label>
+              <label class="field"><span>{{ weapon.ranged ? 'Alcance (m)' : 'Arremesso (m)' }}</span>
+                <input type="number" name="wrange" min="1.5" max="500" step="any" [required]="weapon.ranged" [placeholder]="weapon.ranged ? '' : 'Não'" [(ngModel)]="weapon.rangeM" /></label>
+              <label class="field"><span>Alcance longo (m)</span><input type="number" name="wlong" min="1.5" max="1000" step="any" [disabled]="!weapon.rangeM" [(ngModel)]="weapon.longRangeM" /></label>
+            </div>
+            <fieldset class="checks">
+              <legend>Propriedades</legend>
+              <label class="check"><input type="checkbox" name="finesse" [(ngModel)]="weapon.finesse" /> Acuidade</label>
+              <label class="check"><input type="checkbox" name="light" [(ngModel)]="weapon.light" /> Leve</label>
+              <label class="check"><input type="checkbox" name="heavy" [(ngModel)]="weapon.heavy" /> Pesada</label>
+              <label class="check"><input type="checkbox" name="twoHanded" [(ngModel)]="weapon.twoHanded" /> Duas mãos</label>
+              <label class="check"><input type="checkbox" name="loading" [(ngModel)]="weapon.loading" /> Recarga</label>
+              <label class="check"><input type="checkbox" name="reach" [disabled]="weapon.ranged" [(ngModel)]="weapon.reach" /> Alcance de 3 m</label>
+            </fieldset>
+            <div class="grid">
+              <label class="field"><span>Versátil (duas mãos)</span><input name="versatile" [pattern]="dicePattern" placeholder="1d10" [disabled]="weapon.twoHanded" [(ngModel)]="weapon.versatileDice" /></label>
+              <label class="field"><span>Bônus mágico</span><input type="number" name="magic" required min="-5" max="10" [(ngModel)]="weapon.magicBonus" /></label>
+              <label class="field"><span>Dano extra</span><input name="extra" [pattern]="dicePattern" placeholder="1d6" [(ngModel)]="weapon.extraDice" /></label>
+              <label class="field"><span>Tipo do dano extra</span><input name="extraType" maxlength="30" list="damage-types" [disabled]="!weapon.extraDice" [(ngModel)]="weapon.extraDamageType" /></label>
+            </div>
+          }
+          @case ('spells') {
+            <label class="field"><span>Nome</span><input name="sname" required maxlength="80" autocomplete="off" [(ngModel)]="spell.name" /></label>
+            <div class="grid">
+              <label class="field"><span>Nível</span>
+                <select name="slevel" [(ngModel)]="spell.level">@for (l of levels; track l) { <option [ngValue]="l">{{ levelLabel(l) }}</option> }</select></label>
+              <label class="field"><span>Escola</span>
+                <select name="school" [(ngModel)]="spell.school">@for (s of schools; track s) { <option [value]="s">{{ s }}</option> }</select></label>
+              <label class="field"><span>Conjuração</span>
+                <select name="time" [(ngModel)]="spell.castingTime">@for (t of times; track t) { <option [value]="t">{{ t }}</option> }</select></label>
+              <label class="field"><span>Alcance (m, 0 = pessoal)</span><input type="number" name="srange" required min="0" max="2000" step="any" [(ngModel)]="spell.rangeM" /></label>
+              <label class="field"><span>Duração</span><input name="duration" required maxlength="80" [(ngModel)]="spell.duration" /></label>
+              <label class="field"><span>Componentes</span><input name="components" maxlength="200" [(ngModel)]="spell.components" /></label>
+            </div>
+            <label class="check"><input type="checkbox" name="concentration" [(ngModel)]="spell.concentration" /> Exige concentração</label>
+            <h3>Como atinge</h3>
+            <div class="grid">
+              <label class="field"><span>Área</span>
+                <select name="shape" [ngModel]="spell.shape" (ngModelChange)="setShape($event)"><option [ngValue]="null">Alvos escolhidos</option>
+                  @for (s of shapes; track s.id) { <option [ngValue]="s.id">{{ s.label }}</option> }</select></label>
+              <label class="field"><span>Tamanho (m)</span><input type="number" name="size" min="1.5" max="100" step="any" [disabled]="!spell.shape" [required]="!!spell.shape" [(ngModel)]="spell.sizeM" /></label>
+              <label class="field"><span>Resistência</span>
+                <select name="ssave" [disabled]="spell.attackRoll" [(ngModel)]="spell.saveAbility"><option [ngValue]="null">Nenhuma</option>
+                  @for (a of abilities; track a) { <option [ngValue]="a">{{ a }}</option> }</select></label>
+              <label class="field"><span>Dano ou cura</span><input name="sdice" [pattern]="dicePattern" placeholder="Nenhum" [(ngModel)]="spell.dice" /></label>
+              <label class="field"><span>Por nível acima</span><input name="scaling" [pattern]="dicePattern" placeholder="1d6" [(ngModel)]="spell.scalingDice" /></label>
+              <label class="field"><span>Tipo de dano</span><input name="stype" maxlength="30" list="damage-types" [disabled]="spell.healing" [(ngModel)]="spell.damageType" /></label>
+            </div>
+            <fieldset class="checks">
+              <legend class="visually-hidden">Efeito</legend>
+              <label class="check"><input type="checkbox" name="roll" [disabled]="!!spell.shape || !!spell.saveAbility || spell.healing" [(ngModel)]="spell.attackRoll" /> Jogada de ataque</label>
+              <label class="check"><input type="checkbox" name="half" [disabled]="!spell.saveAbility" [(ngModel)]="spell.halfOnSave" /> Metade se resistir</label>
+              <label class="check"><input type="checkbox" name="healing" [disabled]="spell.attackRoll" [(ngModel)]="spell.healing" /> Cura</label>
+              <label class="check"><input type="checkbox" name="adds" [(ngModel)]="spell.addsAbilityModifier" /> Soma o modificador</label>
+            </fieldset>
+            <label class="field"><span>Descrição</span><textarea name="sdesc" required maxlength="4000" rows="4" [(ngModel)]="spell.description"></textarea></label>
+          }
+          @case ('attacks') {
+            <label class="field"><span>Nome</span><input name="aname" required maxlength="80" autocomplete="off" [(ngModel)]="attack.name" /></label>
+            <div class="grid">
+              <label class="field"><span>Gasta</span>
+                <select name="economy" [(ngModel)]="attack.bonusAction"><option [ngValue]="false">Um ataque da ação</option><option [ngValue]="true">Ação bônus</option></select></label>
+              <label class="field"><span>Habilidade</span>
+                <select name="ability" [(ngModel)]="attack.ability"><option [ngValue]="null">Nenhuma</option>
+                  @for (a of abilities; track a) { <option [ngValue]="a">{{ a }}</option> }</select></label>
+              <label class="field"><span>Bônus de acerto</span><input type="number" name="abonus" required min="-10" max="30" [(ngModel)]="attack.attackBonus" /></label>
+              <label class="field"><span>Dano</span><input name="adice" [pattern]="dicePattern" placeholder="2d6" [(ngModel)]="attack.dice" /></label>
+              <label class="field"><span>Dano fixo</span><input type="number" name="afix" required min="-10" max="99" [(ngModel)]="attack.damageBonus" /></label>
+              <label class="field"><span>Tipo de dano</span><input name="atype" maxlength="40" list="damage-types" [(ngModel)]="attack.damageType" /></label>
+              <label class="field"><span>Corpo a corpo (m)</span><input type="number" name="areach" min="1.5" max="30" step="any" placeholder="Não" [(ngModel)]="attack.reachM" /></label>
+              <label class="field"><span>À distância (m)</span><input type="number" name="arange" min="1.5" max="500" step="any" placeholder="Não" [(ngModel)]="attack.rangeM" /></label>
+              <label class="field"><span>Nível mínimo</span><input type="number" name="amin" required min="1" max="20" [(ngModel)]="attack.minLevel" /></label>
+            </div>
+            <fieldset class="checks">
+              <legend class="visually-hidden">Cálculo</legend>
+              <label class="check"><input type="checkbox" name="prof" [(ngModel)]="attack.proficient" /> Soma proficiência</label>
+              <label class="check"><input type="checkbox" name="addsdmg" [disabled]="!attack.ability" [(ngModel)]="attack.addsAbilityToDamage" /> Habilidade no dano</label>
+            </fieldset>
+            <label class="field"><span>Descrição</span><textarea name="adesc" maxlength="2000" rows="3" [(ngModel)]="attack.description"></textarea></label>
+          }
+        }
+
+        <fieldset class="checks">
+          <legend>{{ kind() === 'spells' ? 'Está na lista de' : 'Só estas classes podem usar' }} <span class="muted">(nenhuma marcada: {{ kind() === 'weapons' ? 'quem tiver proficiência' : 'todas' }})</span></legend>
+          @for (c of classes(); track c.id) {
+            @if (kind() !== 'spells' || c.caster) {
+              <label class="check"><input type="checkbox" [checked]="classList.includes(c.label)" (change)="toggleClass(c.label)" /> {{ c.label }}</label>
+            }
+          }
+        </fieldset>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        @if (saved()) { <p class="saved" role="status">{{ saved() }}</p> }
+        <footer>
+          <button class="btn primary" [disabled]="f.invalid || busy()">{{ editing() ? 'Salvar mudanças' : 'Forjar' }}</button>
+          @if (editing()) { <button type="button" class="btn quiet" (click)="remove()">Apagar</button> }
+        </footer>
+      </form>
+    </div>
+  </div>
+</main>

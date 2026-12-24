@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { spellLevel } from '../../core/compendium';
+import { damageText, spellLevel } from '../../core/compendium';
 import { Attack, Cover, RollMode, Spell, Token, TurnAction } from '../../core/models';
 import { ActionStore } from './action.store';
 import { TableStore } from './table.store';
@@ -17,13 +17,26 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
 
     @if (!a.chosen()) {
       @if (a.options(); as o) {
-        <h3>Ataques</h3>
-        <ul class="list">
-          @for (x of o.attacks; track $index) {
-            <li><button type="button" (click)="a.chooseAttack($index)">
-              <strong>{{ x.name }}</strong><span class="muted">{{ summary(x) }}</span></button></li>
+        @if (o.turn; as t) {
+          @if (table.inCombat()) {
+            <ul class="economy" aria-label="O que resta do turno">
+              <li [class.spent]="t.actionUsed && !t.attacksLeft">{{ t.attacksLeft ? t.attacksLeft + (t.attacksLeft > 1 ? ' ataques' : ' ataque') : 'Ação' }}</li>
+              <li [class.spent]="t.bonusUsed">Ação bônus</li>
+              <li [class.spent]="t.reactionUsed">Reação</li>
+            </ul>
           }
-        </ul>
+          @if (t.kiMax) { <p class="muted">Chi: <strong>{{ t.ki }}</strong> de {{ t.kiMax }}</p> }
+        }
+        @for (g of groups(); track g.title) {
+          <h3>{{ g.title }}</h3>
+          @if (g.blocked) { <p class="muted">{{ g.blocked }}.</p> }
+          <ul class="list" [class.tight]="g.blocked">
+            @for (x of g.items; track x.index) {
+              <li><button type="button" [disabled]="!!x.option.blocked" (click)="a.chooseAttack(x.index)">
+                <strong>{{ x.option.attack.name }}</strong><span class="muted">{{ g.blocked ? summary(x.option.attack) : (x.option.blocked ?? summary(x.option.attack)) }}</span></button></li>
+            }
+          </ul>
+        }
         @if (token().slots.length) {
           <h3>Espaços de magia</h3>
           <ul class="slots">
@@ -41,9 +54,10 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
         @if (o.spells.length) {
           <h3>Magias</h3>
           <ul class="list">
-            @for (s of spells(); track s.id) {
-              <li><button type="button" (click)="a.chooseSpell(s)">
-                <strong>{{ s.name }}</strong><span class="muted">{{ level(s.level) }}{{ s.concentration ? ', concentração' : '' }}</span></button></li>
+            @for (x of spells(); track x.spell.id) {
+              @let s = x.spell;
+              <li><button type="button" [disabled]="!!x.blocked" (click)="a.chooseSpell(s)">
+                <strong>{{ s.name }}</strong><span class="muted">{{ x.blocked ?? level(s.level) + (s.concentration ? ', concentração' : '') }}</span></button></li>
             }
           </ul>
         }
@@ -53,7 +67,11 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
             <button type="button" class="btn" [disabled]="table.busy()" (click)="act('DASH')">Disparada</button>
             <button type="button" class="btn" [disabled]="table.busy()" (click)="act('DODGE')">Esquivar</button>
             <button type="button" class="btn" [disabled]="table.busy()" (click)="act('DISENGAGE')">Desengajar</button>
+            @if (o.turn?.actionUsed) {
+              <button type="button" class="btn" title="Surto de Ação, Velocidade e o que mais o Mestre permitir" [disabled]="table.busy()" (click)="act('EXTRA_ACTION')">Liberar outra ação</button>
+            }
           } @else {
+            <button type="button" class="btn" [disabled]="table.busy()" (click)="act('SHORT_REST')">Descanso curto</button>
             <button type="button" class="btn" [disabled]="table.busy()" (click)="act('LONG_REST')">Descanso longo</button>
           }
         </div>
@@ -80,7 +98,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
         @if (a.attackPreview(); as p) {
           <p class="versus"><strong>{{ targetName() }}</strong> <span class="muted">a {{ num(p.distanceM) }} m, CA {{ p.targetArmorClass }}</span></p>
           @if (p.reason) {
-            <p class="error" role="alert">{{ p.reason }}. Alcance: {{ p.rangeText }}.</p>
+            <p class="error" role="alert">{{ p.reason }}.@if (p.reason === 'Fora de alcance') { Alcance: {{ p.rangeText }}. }</p>
           } @else if (r) {
             <p class="result" [class.crit]="r.critical">{{ r.critical ? 'Acerto crítico!' : 'Acertou!' }} <span class="muted">Total {{ r.total }}</span></p>
             <form class="dice" (submit)="$event.preventDefault(); a.applyDamage(damage())">
@@ -169,7 +187,12 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
     ul { list-style: none; margin: 0; padding: 0; }
     .list { margin: 0 -1rem; }
     .list button { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; width: 100%; padding: .4rem 1rem; border: 0; background: none; text-align: left; cursor: pointer; }
-    .list button:hover { background: var(--raised); }
+    .tight button { padding-block: .15rem; }
+    .economy { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-weight: 700; color: var(--moon); }
+    .economy .spent { color: var(--ash); font-weight: 400; text-decoration: line-through; }
+    .list button:disabled { cursor: not-allowed; }
+    .list button:disabled strong { color: var(--ash); font-weight: 500; }
+    .list button:hover:enabled { background: var(--raised); }
     .list button:focus-visible { outline-offset: -2px; }
     .list span { text-align: right; }
     .slots { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .8rem; }
@@ -216,7 +239,20 @@ export class ActionPanelComponent {
   readonly damage = signal<number | null>(null);
   readonly saves = signal<Record<string, number>>({});
 
-  readonly spells = computed(() => [...(this.a.options()?.spells ?? [])].sort((x, y) => x.level - y.level || x.name.localeCompare(y.name)));
+  readonly spells = computed(() => [...(this.a.options()?.spells ?? [])]
+    .sort((x, y) => x.spell.level - y.spell.level || x.spell.name.localeCompare(y.spell.name)));
+  /** O índice é o da lista do backend. */
+  readonly groups = computed(() => {
+    const all = (this.a.options()?.attacks ?? []).map((option, index) => ({ option, index }));
+    return [
+      { title: 'Ataques', items: all.filter((x) => x.option.economy === 'ACTION') },
+      { title: 'Ação bônus', items: all.filter((x) => x.option.economy !== 'ACTION') },
+    ].filter((g) => g.items.length).map((g) => {
+      // O mesmo motivo para todos aparece uma vez só.
+      const reasons = new Set(g.items.map((x) => x.option.blocked));
+      return { ...g, blocked: g.items.length > 1 && reasons.size === 1 ? g.items[0].option.blocked : null };
+    });
+  });
   readonly targetName = computed(() => this.table.board()?.tokens.find((t) => t.id === this.a.targetId())?.name);
   readonly ready = computed(() => {
     const p = this.a.spellPreview();
@@ -277,8 +313,7 @@ export class ActionPanelComponent {
   }
 
   summary(x: Attack): string {
-    const damage = x.dice ? x.dice + (x.damageBonus ? this.signed(x.damageBonus) : '') : String(x.damageBonus);
-    return `${this.signed(x.attackBonus)}, ${damage}`;
+    return `${this.signed(x.attackBonus)}, ${damageText(x)}`;
   }
 
   signed(n: number): string {

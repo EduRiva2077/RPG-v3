@@ -86,6 +86,11 @@ export interface Token extends BoardToken {
   deathFailures: number;
   concentration: string | null;
   concentrationDc: number | null;
+  /** Ficha persistente que este token representa; null para criaturas. */
+  characterId: string | null;
+  temporaryHitPoints: number;
+  experiencePoints: number;
+  experienceToGive: boolean;
 }
 
 export interface AbilityScores {
@@ -118,6 +123,7 @@ export interface TokenRequest {
   attacks: Attack[];
   weapons: string[];
   spells: string[];
+  experiencePoints: number;
 }
 
 export interface Board {
@@ -191,7 +197,12 @@ export interface Spell {
   shape: Shape | null;
   sizeM: number | null;
   saveAbility: string | null;
+  halfOnSave: boolean;
   attackRoll: boolean;
+  addsAbilityModifier: boolean;
+  flatBonus: number;
+  damageType: string | null;
+  scalingDice: string | null;
   dice: string | null;
   healing: boolean;
   description: string;
@@ -208,6 +219,7 @@ export interface Monster {
   speedM: number;
   abilities: AbilityScores;
   challenge: string;
+  experience: number;
   proficiencyBonus: number;
   saves: Record<string, number>;
   attacks: Attack[];
@@ -222,6 +234,19 @@ export interface Weapon {
   dice: string;
   damageType: string;
   properties: string;
+  ranged: boolean;
+  finesse: boolean;
+  versatileDice: string | null;
+  reachM: number | null;
+  rangeM: number | null;
+  longRangeM: number | null;
+  light: boolean;
+  heavy: boolean;
+  twoHanded: boolean;
+  loading: boolean;
+  magicBonus: number;
+  extraDice: string | null;
+  classes: string[];
 }
 
 export interface CharacterClass {
@@ -229,6 +254,8 @@ export interface CharacterClass {
   label: string;
   hitDie: number;
   caster: boolean;
+  skillChoices: number;
+  saves: string[];
 }
 
 export interface Section {
@@ -250,11 +277,24 @@ export interface TravelingCharacter {
 
 export type Cover = 'NONE' | 'HALF' | 'THREE_QUARTERS';
 export type RollMode = 'NORMAL' | 'ADVANTAGE' | 'DISADVANTAGE';
-export type TurnAction = 'DASH' | 'DODGE' | 'DISENGAGE' | 'STAND_UP' | 'LONG_REST';
+export type TurnAction = 'DASH' | 'DODGE' | 'DISENGAGE' | 'STAND_UP' | 'SHORT_REST' | 'LONG_REST' | 'EXTRA_ACTION';
+
+/** blocked diz por que não pode ser usado agora; null = pode. */
+export interface AttackOption {
+  attack: Attack;
+  economy: 'ACTION' | 'BONUS' | 'MARTIAL_ARTS' | 'FLURRY' | 'OFF_HAND';
+  blocked: string | null;
+  hint: string | null;
+}
 
 export interface ActionOptions {
-  attacks: Attack[];
-  spells: Spell[];
+  attacks: AttackOption[];
+  spells: { spell: Spell; blocked: string | null }[];
+  /** O que resta do turno; null quando não há cobrança. */
+  turn: {
+    actionUsed: boolean; attacksLeft: number; attacksPerAction: number; bonusUsed: boolean; reactionUsed: boolean;
+    ki: number; kiMax: number;
+  } | null;
 }
 
 export interface AttackRequest {

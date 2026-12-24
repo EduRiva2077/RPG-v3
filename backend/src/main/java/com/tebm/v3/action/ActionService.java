@@ -10,11 +10,15 @@ import com.tebm.v3.action.ActionDtos.RollMode;
 import com.tebm.v3.action.ActionDtos.SpellPreview;
 import com.tebm.v3.action.ActionDtos.SpellRequest;
 import com.tebm.v3.action.ActionDtos.SpellTarget;
+import com.tebm.v3.action.ActionDtos.SpellOption;
+import com.tebm.v3.action.ActionDtos.Turn;
 import com.tebm.v3.action.ActionDtos.TurnAction;
 import com.tebm.v3.chronicle.ChronicleService;
 import com.tebm.v3.common.RuleViolationException;
-import com.tebm.v3.compendium.Compendium;
+import com.tebm.v3.character.CharacterRules;
+import com.tebm.v3.character.PlayerCharacter;
 import com.tebm.v3.compendium.Spell;
+import com.tebm.v3.homebrew.Arsenal;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
 import com.tebm.v3.token.Attack;
@@ -42,23 +46,46 @@ public class ActionService {
     private final SceneRepository scenes;
     private final TokenRepository tokens;
     private final ChronicleService chronicle;
-    private final Compendium compendium;
+    private final Arsenal arsenal;
     private final Attacks attacks;
 
-    ActionService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Compendium compendium,
+    ActionService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Arsenal arsenal,
                   Attacks attacks) {
         this.scenes = scenes;
         this.tokens = tokens;
         this.chronicle = chronicle;
-        this.compendium = compendium;
+        this.arsenal = arsenal;
         this.attacks = attacks;
     }
 
     @Transactional(readOnly = true)
     public OptionsResponse options(UUID sceneId, UUID tokenId) {
         Token token = tokens.require(sceneId, tokenId);
-        return new OptionsResponse(attacks.of(token),
-                token.getSpells().stream().map(compendium::findSpell).filter(Objects::nonNull).toList());
+        TurnBudget budget = budget(scenes.require(sceneId), token);
+        List<AttackOption> options = attacks.of(token).stream().map(o -> o.blocked(budget.refusal(o))).toList();
+        List<SpellOption> spells = token.getSpells().stream().map(arsenal::findSpell).filter(Objects::nonNull)
+                .map(s -> new SpellOption(s, spellRefusal(token, s, budget))).toList();
+        return new OptionsResponse(options, spells, budget.kiMax() == 0 && !budget.charged() ? null : new Turn(
+                token.getTurnUse().action() != null, token.getTurnUse().attacksLeft(), budget.attacksPerAction(),
+                token.getTurnUse().bonusUsed(), token.getTurnUse().reactionUsed(), budget.kiMax() - token.getKiUsed(),
+                budget.kiMax()));
+    }
+
+    private TurnBudget budget(Scene scene, Token token) {
+        return new TurnBudget(scene, token, attacks.characterOf(token));
+    }
+
+    private String spellRefusal(Token token, Spell spell, TurnBudget budget) {
+        PlayerCharacter character = attacks.characterOf(token);
+        String sheet = character == null ? null
+                : CharacterRules.spellRefusal(character.getSheet(), character.getLevel(), spell);
+        return sheet != null ? sheet : budget.refusal(spell);
+    }
+
+    private static void requireAllowed(String refusal) {
+        if (refusal != null) {
+            throw new RuleViolationException(refusal + ".");
+        }
     }
 
     /**
@@ -70,10 +97,16 @@ public class ActionService {
         Scene scene = scenes.require(sceneId);
         Token attacker = tokens.require(sceneId, r.attackerId());
         Token target = tokens.require(sceneId, r.targetId());
-        Spell spell = r.spellId() == null ? null : compendium.spell(r.spellId());
-        Attack attack = spell != null ? spellAttack(attacker, spell, r.slotLevel()) : weaponAttack(attacker, r.attack());
+        Spell spell = r.spellId() == null ? null : arsenal.spell(r.spellId());
+        AttackOption option = spell != null ? AttackOption.plain(spellAttack(attacker, spell, r.slotLevel()))
+                : weaponAttack(attacker, r.attack());
+        TurnBudget budget = budget(scene, attacker);
+        String refusal = spell != null ? spellRefusal(attacker, spell, budget) : budget.refusal(option);
         AttackPreview preview = AttackRules.preview(scene, attacker, target,
-                tokens.findBySceneIdOrderByCreatedAt(sceneId), attack, r.cover(), r.forceMode());
+                tokens.findBySceneIdOrderByCreatedAt(sceneId), option, r.cover(), r.forceMode());
+        if (refusal != null) {
+            preview = preview.refused(refusal);
+        }
         if (r.d20() == null || r.d20().isEmpty()) {
             return new AttackResponse(preview, null, null, null);
         }
@@ -85,12 +118,13 @@ public class ActionService {
                     ? "Informe um d20." : "Com vantagem ou desvantagem, informe os dois d20.");
         }
         AttackRoll roll = AttackRules.roll(preview, target, r.d20());
-        String text = attacker.getName() + " atacou " + target.getName() + " com " + attack.name()
+        String text = attacker.getName() + " atacou " + target.getName() + " com " + option.attack().name()
                 + " (" + roll.total() + "): ";
         if (!roll.hit()) {
             requireSlot(attacker, spell, r.slotLevel(), r.spendSlot());
             chronicle.record(scene, text + (roll.d20() == 1 ? "falha crítica." : "errou."), attacker);
             commit(attacker, spell, r.slotLevel(), r.spendSlot());
+            spend(budget, option, spell);
             return new AttackResponse(preview, roll, null, null);
         }
         if (r.damageDice() == null && roll.dice() != null) {
@@ -101,8 +135,17 @@ public class ActionService {
         chronicle.record(scene, text + (roll.critical() ? "acerto crítico! " : "acertou. ")
                 + TokenService.damageMessage(target, damage, roll.critical()), attacker, target);
         commit(attacker, spell, r.slotLevel(), r.spendSlot());
+        spend(budget, option, spell);
         target.damage(damage, roll.critical());
         return new AttackResponse(preview, roll, damage, null);
+    }
+
+    private static void spend(TurnBudget budget, AttackOption option, Spell spell) {
+        if (spell != null) {
+            budget.spend(spell);
+        } else {
+            budget.spend(option);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -114,12 +157,13 @@ public class ActionService {
     public void cast(UUID sceneId, SpellRequest r) {
         Scene scene = scenes.require(sceneId);
         Token caster = tokens.require(sceneId, r.casterId());
-        Spell spell = compendium.spell(r.spellId());
+        Spell spell = arsenal.spell(r.spellId());
         SpellPreview preview = spellPreview(scene, caster, r);
         if (!preview.allowed()) {
             throw new RuleViolationException(preview.reason() + ".");
         }
         requireSlot(caster, spell, r.slotLevel(), r.spendSlot());
+        TurnBudget budget = budget(scene, caster);
         boolean applies = preview.dice() != null && r.dice() != null;
         int rolled = applies ? r.dice() + preview.diceBonus() : 0;
         Map<UUID, Integer> saves = r.saves() == null ? Map.of() : r.saves();
@@ -162,6 +206,7 @@ public class ActionService {
         }
         chronicle.record(scene, text.toString(), touched.toArray(Token[]::new));
         commit(caster, spell, r.slotLevel(), r.spendSlot());
+        budget.spend(spell);
         effects.forEach(Runnable::run);
     }
 
@@ -170,8 +215,13 @@ public class ActionService {
         Scene scene = scenes.require(sceneId);
         Token token = tokens.require(sceneId, tokenId);
         String incapacity = AttackRules.incapacity(token);
-        if (action != TurnAction.LONG_REST && incapacity != null) {
+        if (action != TurnAction.LONG_REST && action != TurnAction.SHORT_REST && incapacity != null) {
             throw new RuleViolationException(incapacity + ".");
+        }
+        TurnBudget budget = budget(scene, token);
+        boolean maneuver = action == TurnAction.DASH || action == TurnAction.DODGE || action == TurnAction.DISENGAGE;
+        if (maneuver) {
+            requireAllowed(budget.refusalForManeuver(action == TurnAction.DODGE));
         }
         switch (action) {
             case DASH -> {
@@ -194,6 +244,21 @@ public class ActionService {
                 chronicle.record(scene, token.getName() + " fez um descanso longo.", token);
                 token.longRest();
             }
+            case SHORT_REST -> {
+                if (scene.inCombat()) {
+                    throw new RuleViolationException("Não dá para descansar no meio do combate.");
+                }
+                chronicle.record(scene, token.getName() + " fez um descanso curto.", token);
+                token.shortRest();
+            }
+            // Surto de Ação, Velocidade e o que mais o Mestre autorizar
+            case EXTRA_ACTION -> {
+                chronicle.record(scene, token.getName() + " ganhou uma ação extra.", token);
+                token.setTurnUse(token.getTurnUse().withAction(null));
+            }
+        }
+        if (maneuver) {
+            budget.spendManeuver(action == TurnAction.DODGE);
         }
     }
 
@@ -268,7 +333,7 @@ public class ActionService {
     }
 
     private SpellPreview spellPreview(Scene scene, Token caster, SpellRequest r) {
-        Spell spell = compendium.spell(r.spellId());
+        Spell spell = arsenal.spell(r.spellId());
         List<Token> all = tokens.findBySceneIdOrderByCreatedAt(scene.getId());
         Area area = AreaRules.area(spell, caster, r.x(), r.y());
         double distance = Math.hypot(r.x() - caster.getX(), r.y() - caster.getY());
@@ -283,6 +348,9 @@ public class ActionService {
                     .mapToDouble(t -> AttackRules.distance(scene, caster, t)).max().orElse(0);
         }
         String reason = AttackRules.incapacity(caster);
+        if (reason == null) {
+            reason = spellRefusal(caster, spell, budget(scene, caster));
+        }
         boolean ranged = spell.rangeM() != null && !(area != null && spell.fromCaster())
                 && !(area != null && (area.shape() == Spell.Shape.CONE || area.shape() == Spell.Shape.LINE));
         if (reason == null && ranged && distance > spell.rangeM() + 0.01) {
@@ -331,8 +399,8 @@ public class ActionService {
                 : spell.dice() + " + " + extra + "d" + more[1];
     }
 
-    private Attack weaponAttack(Token attacker, Integer index) {
-        List<Attack> options = attacks.of(attacker);
+    private AttackOption weaponAttack(Token attacker, Integer index) {
+        List<AttackOption> options = attacks.of(attacker);
         if (index == null || index < 0 || index >= options.size()) {
             throw new RuleViolationException("Escolha um ataque da ficha.");
         }

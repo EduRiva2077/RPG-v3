@@ -2,12 +2,13 @@ package com.tebm.v3.token;
 
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
-import com.tebm.v3.token.TokenDtos.CharacterResponse;
+import com.tebm.v3.token.TokenDtos.TravelerResponse;
 import com.tebm.v3.token.TokenDtos.ConditionResponse;
 import com.tebm.v3.token.TokenDtos.ConditionsRequest;
 import com.tebm.v3.token.TokenDtos.CreateTokenRequest;
 import com.tebm.v3.token.TokenDtos.HitPointsRequest;
 import com.tebm.v3.token.TokenDtos.ImportTokenRequest;
+import com.tebm.v3.token.TokenDtos.TemporaryHitPointsRequest;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -50,9 +51,9 @@ public class TokenController {
         return boards.get(sceneId);
     }
 
-    @GetMapping("/campaigns/{campaignId}/characters")
-    public List<CharacterResponse> characters(@PathVariable UUID campaignId, @RequestParam UUID exceptScene) {
-        return service.characters(campaignId, exceptScene);
+    @GetMapping("/campaigns/{campaignId}/travelers")
+    public List<TravelerResponse> travelers(@PathVariable UUID campaignId, @RequestParam UUID exceptScene) {
+        return service.travelers(campaignId, exceptScene);
     }
 
     @PostMapping("/scenes/{sceneId}/tokens/import")
@@ -79,6 +80,13 @@ public class TokenController {
     public BoardResponse hitPoints(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
                                    @Valid @RequestBody HitPointsRequest request) {
         service.changeHitPoints(sceneId, tokenId, request.delta());
+        return boards.get(sceneId);
+    }
+
+    @PostMapping("/scenes/{sceneId}/tokens/{tokenId}/temporary-hit-points")
+    public BoardResponse temporaryHitPoints(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
+                                            @Valid @RequestBody TemporaryHitPointsRequest request) {
+        service.gainTemporaryHitPoints(sceneId, tokenId, request.amount());
         return boards.get(sceneId);
     }
 

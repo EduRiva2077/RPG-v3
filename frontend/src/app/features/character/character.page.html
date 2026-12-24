@@ -1,0 +1,199 @@
+<main class="moonlit">
+  <div class="shell">
+    <nav>
+      <a class="muted" [routerLink]="['/campanhas', campaignId()]">Voltar para a campanha</a>
+      @if (character()?.location; as l) { <a class="muted" [routerLink]="['/mesa', l.sceneId]">Ir para {{ l.sceneName }}</a> }
+    </nav>
+    @if (loading()) {
+      <p class="muted">{{ error() || 'Abrindo a ficha…' }}</p>
+    } @else {
+      <div class="columns">
+        <form id="sheet" #f="ngForm" (ngSubmit)="save()" (input)="touch()" (change)="touch()">
+          <section class="panel">
+            <div class="name">
+              @if (s.imageAssetId) { <img [src]="assetUrl(s.imageAssetId)" alt="Retrato" /> }
+              <label class="field"><span>Nome do personagem</span>
+                <input name="name" required maxlength="80" autocomplete="off" [(ngModel)]="s.name" /></label>
+            </div>
+            <div class="grid">
+              <label class="field"><span>Classe</span>
+                <select name="characterClass" [(ngModel)]="s.characterClass"><option [ngValue]="null">Sem classe</option>
+                  @for (c of classes(); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }</select></label>
+              <label class="field"><span>Nível</span><input type="number" name="level" required min="1" max="20" [(ngModel)]="level" /></label>
+              <label class="field"><span>Raça</span>
+                <select name="race" [(ngModel)]="s.race" (ngModelChange)="pickRace($event)">
+                  @for (r of options()?.races; track r.id) { <option [value]="r.id">{{ r.label }}</option> }</select></label>
+              <label class="field"><span>Arquétipo</span><input name="subclass" maxlength="80" [(ngModel)]="s.subclass" /></label>
+              <label class="field"><span>Antecedente</span><input name="background" maxlength="80" [(ngModel)]="s.background" /></label>
+              <label class="field"><span>Tendência</span><input name="alignment" maxlength="40" [(ngModel)]="s.alignment" /></label>
+              <label class="field"><span>Jogador</span><input name="playerName" maxlength="80" autocomplete="off" [(ngModel)]="s.playerName" /></label>
+              <label class="field"><span>Experiência</span><input type="number" name="experience" required min="0" max="9999999" [(ngModel)]="experience" /></label>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2>Habilidades</h2>
+            <div class="abilities">
+              @for (a of abilities; track a.key) {
+                <label><span>{{ a.label }}</span>
+                  <strong>{{ ability(a.code) ? signed(ability(a.code)!.modifier) : '' }}</strong>
+                  <input type="number" [name]="a.key" required min="1" max="30" [(ngModel)]="s.abilities[a.key]" />
+                  <small class="muted">Resistência {{ ability(a.code) ? signed(ability(a.code)!.save) : '' }}</small></label>
+              }
+            </div>
+            <h3>Perícias @if (classInfo(); as c) { <span class="muted">{{ c.label }} escolhe {{ c.skillChoices }}, mais as do antecedente e da raça</span> }</h3>
+            <ul class="skills">
+              @for (k of options()?.skills; track k.id) {
+                <li>
+                  <label class="check"><input type="checkbox" [checked]="s.skills.includes(k.id)" (change)="toggle('skills', k.id)" /> {{ k.label }}</label>
+                  @if (s.skills.includes(k.id)) {
+                    <button type="button" class="expert" [class.on]="s.expertise.includes(k.id)" [attr.aria-pressed]="s.expertise.includes(k.id)"
+                            title="Especialização: dobra a proficiência" (click)="toggle('expertise', k.id)">2×</button>
+                  }
+                  <span class="muted">{{ skillBonus(k.id) }}</span>
+                </li>
+              }
+            </ul>
+          </section>
+
+          <section class="panel">
+            <h2>Combate</h2>
+            <div class="grid">
+              <div class="hp">
+                <label class="field"><span>PV máximo</span><input type="number" name="hp" required min="1" max="999" [(ngModel)]="s.maxHitPoints" /></label>
+                @if (check() && check()!.suggestedHitPoints !== s.maxHitPoints) {
+                  <button type="button" class="link" title="Dado de vida cheio no 1º nível e a média nos outros, mais CON" (click)="useSuggestedHitPoints()">usar {{ check()!.suggestedHitPoints }}</button>
+                }
+              </div>
+              <label class="field"><span>Armadura</span>
+                <select name="armor" [(ngModel)]="s.armor">@for (a of options()?.armors; track a.id) { <option [value]="a.id">{{ a.label }}</option> }</select></label>
+              <label class="field"><span>Bônus na CA</span><input type="number" name="acBonus" required min="-5" max="20" [(ngModel)]="s.armorClassBonus" /></label>
+              <label class="field"><span>Deslocamento base (m)</span><input type="number" name="speed" required min="0" max="60" step="any" [(ngModel)]="s.speedM" /></label>
+              @if (usesStyle()) {
+                <label class="field"><span>Estilo de luta</span>
+                  <select name="style" [(ngModel)]="s.fightingStyle"><option [ngValue]="null">Nenhum</option>
+                    @for (x of options()?.fightingStyles; track x.id) { <option [ngValue]="x.id">{{ x.label }}</option> }</select></label>
+              }
+              <label class="check"><input type="checkbox" name="shield" [(ngModel)]="s.shield" /> Usa escudo</label>
+            </div>
+            <tebm-picker label="Armas" placeholder="Bordão, espada curta…" [options]="weaponOptions()" [value]="picked().weapons" (valueChange)="pick('weapons', $event)" />
+            <tebm-picker label="Magias" placeholder="Bola de fogo, bênção…" [options]="spellOptions()" [value]="picked().spells" (valueChange)="pick('spells', $event)" />
+            @if (forge().attacks.length) {
+              <tebm-picker label="Ataques da forja" placeholder="Nome do ataque" [options]="attackOptions()" [value]="picked().attacks" (valueChange)="pick('attacks', $event)" />
+            }
+            <p class="muted">Falta alguma coisa? <a [routerLink]="['/campanhas', campaignId(), 'forja']">Crie armas, magias e ataques na forja</a>.</p>
+            <details [open]="exceptions()">
+              <summary>Exceções da raça, de talentos ou do Mestre</summary>
+              <div class="stack">
+                <div class="checks">
+                  @for (p of options()?.proficiencies; track p.id) {
+                    <label class="check"><input type="checkbox" [checked]="s.extraProficiencies.includes(p.id)" (change)="toggle('extraProficiencies', p.id)" /> {{ p.label }}</label>
+                  }
+                  <label class="check"><input type="checkbox" name="anySpell" [(ngModel)]="s.anySpell" /> Magias fora da classe</label>
+                </div>
+                <tebm-picker label="Proficiência com armas específicas" placeholder="Nome da arma" [options]="anyWeapon()" [value]="picked().extraWeapons" (valueChange)="pick('extraWeapons', $event)" />
+                <div class="grid">
+                  <label class="field"><span>Ataques por ação</span><input type="number" name="apa" min="1" max="6" placeholder="Pela classe" [(ngModel)]="s.attacksPerAction" /></label>
+                  <label class="field"><span>CA fixa</span><input type="number" name="acFixed" min="1" max="50" placeholder="Calculada" [(ngModel)]="s.armorClassOverride" /></label>
+                  <label class="field"><span>Tamanho</span>
+                    <select name="size" [(ngModel)]="s.size">@for (x of sizes; track x.id) { <option [value]="x.id">{{ x.label }}</option> }</select></label>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <section class="panel">
+            <h2>Aparência</h2>
+            <div class="icons" role="group" aria-label="Brasão">
+              @for (i of icons; track i.id) {
+                <label [title]="i.label" [class.on]="s.icon === i.id && !s.imageAssetId">
+                  <input class="visually-hidden" type="radio" name="icon" [value]="i.id" [(ngModel)]="s.icon" [attr.aria-label]="i.label" (change)="s.imageAssetId = null" />
+                  <svg viewBox="0 0 24 24"><path [attr.d]="i.path" /></svg></label>
+              }
+            </div>
+            <label class="field"><span>{{ s.imageAssetId ? 'Trocar retrato' : 'Ou envie um retrato' }}</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" (change)="upload($event)" /></label>
+          </section>
+
+          <section class="panel">
+            <h2>Pertences e história</h2>
+            <div class="story">
+              @for (x of storyFields; track x.key) {
+                <label class="field"><span>{{ x.label }}</span><textarea [name]="x.key" maxlength="4000" rows="3" [(ngModel)]="s.story[x.key]"></textarea></label>
+              }
+              <label class="field wide"><span>Anotações</span><textarea name="notes" maxlength="4000" rows="3" [(ngModel)]="s.notes"></textarea></label>
+            </div>
+          </section>
+        </form>
+
+        <aside>
+          @if (character(); as c) {
+            <section class="panel xp">
+              @if (leveling()) {
+                <tebm-level-up [character]="c" (done)="leveled($event)" (closed)="leveling.set(false)" />
+              } @else {
+                <p class="top"><strong>Nível {{ c.level }}</strong>
+                  <span class="muted">{{ number(c.experience) }}{{ c.nextLevelExperience === null ? '' : ' de ' + number(c.nextLevelExperience) }} XP</span></p>
+                <div class="bar" role="progressbar" aria-label="Experiência" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="progress(c)"><i [style.width.%]="progress(c)"></i></div>
+                @if (c.canLevelUp) {
+                  <button type="button" class="btn primary" [disabled]="dirty()" (click)="leveling.set(true)">Subir para o {{ c.level + 1 }}º nível</button>
+                }
+                <form class="gain" (submit)="$event.preventDefault(); addExperience()">
+                  <input type="number" name="gain" min="-999999" max="999999" aria-label="XP ganho" placeholder="XP ganho" [ngModel]="gain()" (ngModelChange)="gain.set($event)" />
+                  <button class="btn" [disabled]="!gain() || dirty()">Somar</button>
+                </form>
+                @if (dirty()) { <p class="muted">Salve a ficha antes de mexer no XP.</p> }
+              }
+            </section>
+          }
+          @if (check(); as c) {
+            <section class="panel">
+              <dl class="stats">
+                <div><dt>CA</dt><dd>{{ c.derived.armorClass }}</dd></div>
+                <div><dt>PV</dt><dd>{{ character() ? character()!.hitPoints + '/' : '' }}{{ s.maxHitPoints }}</dd></div>
+                <div><dt>Desloc.</dt><dd>{{ number(c.derived.speedM) }} m</dd></div>
+                <div><dt>Iniciativa</dt><dd>{{ signed(c.derived.initiative) }}</dd></div>
+                <div><dt>Proficiência</dt><dd>{{ signed(c.derived.proficiencyBonus) }}</dd></div>
+                <div><dt>Percepção</dt><dd>{{ c.derived.passivePerception }}</dd></div>
+                <div><dt>Ataques</dt><dd>{{ c.derived.attacksPerAction }}</dd></div>
+                <div><dt>Dados de vida</dt><dd>{{ c.derived.hitDice }}</dd></div>
+                @if (c.derived.kiMax) { <div><dt>Chi</dt><dd>{{ c.derived.kiMax }}</dd></div> }
+                @if (c.derived.spellSaveDc && c.derived.slots.length) {
+                  <div><dt>CD de magia</dt><dd>{{ c.derived.spellSaveDc }}</dd></div>
+                  <div><dt>Ataque mágico</dt><dd>{{ signed(c.derived.spellAttackBonus!) }}</dd></div>
+                }
+              </dl>
+              @if (c.derived.slots.length) { <p class="muted">Espaços: @for (x of c.derived.slots; track x.level) {{{ x.max }} de {{ x.level }}º{{ $last ? '.' : ', ' }}}</p> }
+              @if (c.derived.preparedLimit) { <p class="muted">Prepara {{ c.derived.preparedLimit }} magias por dia.</p> }
+              <h3>Ataques</h3>
+              <ul class="attacks">
+                @for (x of c.derived.attacks; track $index) {
+                  <li [class.blocked]="x.blocked"><span>{{ x.attack.name }} @if (x.economy !== 'ACTION') { <small>ação bônus</small> }</span>
+                    <span class="muted">{{ x.blocked ?? signed(x.attack.attackBonus) + ', ' + damage(x.attack) }}</span></li>
+                }
+              </ul>
+            </section>
+          }
+          <section class="panel save">
+            @for (v of check()?.violations; track v) { <p class="error">{{ v }}.</p> }
+            @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+            @if (saved()) { <p class="ok" role="status">{{ saved() }}</p> }
+            <div>
+              <button form="sheet" class="btn primary" [disabled]="f.invalid || busy() || uploading() || !!check()?.violations?.length">
+                {{ uploading() ? 'Enviando retrato…' : character() ? 'Salvar ficha' : 'Criar personagem' }}</button>
+              @if (character()) { <button type="button" class="btn quiet" (click)="remove()">Apagar</button> }
+            </div>
+          </section>
+          @if (features().length) {
+            <section class="panel">
+              <h3 class="first">Características de {{ classInfo()?.label }}</h3>
+              @for (x of features(); track x.title + x.level) {
+                <details><summary>{{ x.title }} <span class="muted">{{ x.level }}º</span></summary><p class="text">{{ x.text }}</p></details>
+              }
+            </section>
+          }
+        </aside>
+      </div>
+    }
+  </div>
+</main>

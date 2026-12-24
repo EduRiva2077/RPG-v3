@@ -42,7 +42,8 @@ public final class TokenDtos {
             Map<String, Integer> saveBonuses,
             @Size(max = 20) List<@NotNull @Valid Attack> attacks,
             @Size(max = 20) List<@NotNull String> weapons,
-            @Size(max = 80) List<@NotNull String> spells
+            @Size(max = 120) List<@NotNull String> spells,
+            @Min(0) @Max(1_000_000) int experiencePoints
     ) {
     }
 
@@ -50,7 +51,11 @@ public final class TokenDtos {
     public record ImportTokenRequest(@NotNull UUID tokenId, double x, double y) {
     }
 
-    public record CharacterResponse(UUID tokenId, String name, String subtitle, TokenKind kind, String sceneName) {
+    public record TemporaryHitPointsRequest(@Min(1) @Max(999) int amount) {
+    }
+
+    /** Aliado sem ficha que está em outra cena. */
+    public record TravelerResponse(UUID tokenId, String name, String subtitle, TokenKind kind, String sceneName) {
     }
 
     /** Posição onde o Mestre soltou o token novo; o backend encaixa no espaço livre mais próximo. */
@@ -115,7 +120,11 @@ public final class TokenDtos {
             int deathSuccesses,
             int deathFailures,
             String concentration,
-            Integer concentrationDc
+            Integer concentrationDc,
+            UUID characterId,
+            int temporaryHitPoints,
+            int experiencePoints,
+            boolean experienceToGive
     ) {
         public static TokenResponse from(Token t) {
             return new TokenResponse(t.getId(), t.getName(), t.getSubtitle(), t.getKind(), t.getSize(),
@@ -130,7 +139,8 @@ public final class TokenDtos {
                     IntStream.rangeClosed(1, 9).filter(l -> t.slotsMax(l) > 0)
                             .mapToObj(l -> new SlotResponse(l, t.slotsMax(l), t.slotsUsed(l))).toList(),
                     t.getStance() == null ? null : t.getStance().label(), t.isDead(), t.isStable(),
-                    t.getDeathSuccesses(), t.getDeathFailures(), t.getConcentration(), t.getConcentrationDc());
+                    t.getDeathSuccesses(), t.getDeathFailures(), t.getConcentration(), t.getConcentrationDc(),
+                    t.getCharacterId(), t.getTemporaryHitPoints(), t.getExperiencePoints(), t.hasExperienceToGive());
         }
     }
 }

@@ -1,0 +1,68 @@
+.shell { width: min(90rem, 100% - 2.5rem); padding-top: 1.6rem; }
+/* a coluna da direita precisa grudar */
+.moonlit { overflow: clip; }
+nav { display: flex; gap: 1.5rem; margin-bottom: 1rem; }
+h2 { font-size: 1.8rem; }
+h3 { font-size: 1.0625rem; color: var(--moon); margin-top: .4rem; }
+h3 .muted { font-weight: 400; margin-left: .4rem; }
+.first { margin: 0 0 .4rem; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 23rem; gap: 1.2rem; align-items: start; }
+#sheet, aside, .stack { display: grid; gap: 1rem; }
+aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; scrollbar-color: var(--line) transparent; }
+section { display: grid; gap: .8rem; padding: 1rem 1.2rem 1.2rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .7rem; align-items: end; }
+.grid .check { min-height: 2.5rem; }
+.name { display: flex; gap: 1rem; align-items: end; }
+.name .field { flex: 1; }
+.name input { font: 500 2rem/1.1 var(--display); }
+.name img { width: 5rem; height: 5rem; object-fit: cover; border-radius: 50%; border: 2px solid var(--player); }
+.hp { position: relative; }
+p a { color: var(--moon); }
+.link { position: absolute; top: 0; right: 0; font-size: .9375rem; padding: 0; border: 0; background: none; color: var(--moon); text-decoration: underline; cursor: pointer; }
+
+.abilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .8rem; text-align: center; }
+.abilities label { display: grid; justify-items: center; gap: .2rem; }
+.abilities strong { font-size: 2rem; line-height: 1; min-height: 2rem; }
+.abilities input { text-align: center; width: 5rem; }
+.abilities small { font-size: .9375rem; }
+ul { list-style: none; margin: 0; padding: 0; }
+.skills { columns: 3 13rem; column-gap: 1.6rem; }
+.skills li { display: flex; align-items: center; gap: .4rem; min-height: 2.1rem; break-inside: avoid; }
+.skills .check { flex: 1; }
+.expert { border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--ash); padding: 0 .4rem; cursor: pointer; }
+.expert.on { border-color: var(--moon); color: var(--moon); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .5rem; }
+summary { cursor: pointer; }
+.stack { padding-top: .8rem; }
+.icons { display: grid; grid-template-columns: repeat(auto-fill, 3rem); gap: .35rem; }
+.icons label { display: grid; place-items: center; height: 2.8rem; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.icons label:hover { border-color: var(--ash); }
+.icons label.on { border-color: var(--moon); color: var(--moon); }
+.icons label:has(:focus-visible) { outline: 2px solid var(--moon); outline-offset: 2px; }
+svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.story { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.wide { grid-column: 1 / -1; }
+
+.xp { gap: .6rem; }
+.top { display: flex; justify-content: space-between; align-items: baseline; }
+.top strong { font: 500 1.8rem/1 var(--display); }
+.bar { height: .5rem; border-radius: 1rem; background: #100c0e; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--moon); }
+.gain { display: grid; grid-template-columns: 1fr auto; gap: .4rem; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem .4rem; margin: 0; }
+dt { color: var(--ash); font-size: .9375rem; line-height: 1.1; }
+dd { margin: 0; font-size: 1.35rem; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.attacks li { display: flex; justify-content: space-between; gap: .8rem; padding: .2rem 0; }
+.attacks li > :last-child { text-align: right; }
+.attacks small { display: block; color: var(--moon); font-size: .9rem; line-height: 1; }
+.attacks .blocked { opacity: .65; }
+.save { gap: .5rem; border-color: #5a444c; }
+.save > div { display: flex; gap: .4rem; }
+.ok { color: var(--moon); }
+.text { white-space: pre-line; color: var(--ash); padding: .3rem 0 .7rem; }
+
+@media (max-width: 62rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; max-height: none; }
+}
+@media (max-width: 40rem) { .story { grid-template-columns: 1fr; } }
