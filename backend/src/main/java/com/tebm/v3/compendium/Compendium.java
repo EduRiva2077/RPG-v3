@@ -1,0 +1,106 @@
+package com.tebm.v3.compendium;
+
+import com.tebm.v3.common.NotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Conteúdo dos livros, lido de docs/rules ao iniciar. Os arquivos são a única fonte: nada do texto é
+ * copiado para o código nem para o banco. Sem a pasta, a mesa funciona, só que com o compêndio vazio.
+ */
+@Component
+public class Compendium {
+
+    public static final String PLAYERS_HANDBOOK = "Livro do Jogador";
+    public static final String MASTERS_GUIDE = "Guia do Mestre";
+    public static final String MONSTER_MANUAL = "Manual dos Monstros";
+
+    private static final Logger LOG = LoggerFactory.getLogger(Compendium.class);
+
+    private final Path directory;
+    private final List<Spell> spells;
+    private final List<Monster> monsters;
+    private final List<Weapon> weapons;
+    private final List<Section> sections;
+    private final List<Section> guide;
+    private final Map<String, Spell> spellsById;
+    private final Map<String, Weapon> weaponsById;
+
+    public Compendium(@Value("${tebm.rules-dir}") Path directory) {
+        this.directory = directory;
+        spells = SpellParser.parse(read("content/magias-phb.md"));
+        monsters = MonsterParser.parse(read("source/manual-dos-monstros-5e-2014.md"));
+        weapons = WeaponParser.parse(read("content/equipamentos.md"));
+        // As descrições de magias e criaturas já estão em spells e monsters.
+        sections = BookParser.parse(PLAYERS_HANDBOOK, read("source/livro-do-jogador-5e-2014.md"), 5).stream()
+                .filter(s -> !(s.chapter().startsWith("Capítulo 11") && s.page() >= 213)).toList();
+        guide = BookParser.parse(MASTERS_GUIDE, read("source/guia-do-mestre-5e-2014.md"), 5);
+        spellsById = spells.stream().collect(Collectors.toMap(Spell::id, Function.identity(), (a, b) -> a));
+        weaponsById = weapons.stream().collect(Collectors.toMap(Weapon::id, Function.identity(), (a, b) -> a));
+        LOG.info("Compêndio de {}: {} magias, {} monstros, {} armas, {} seções do Livro do Jogador, {} do Guia do Mestre",
+                directory.toAbsolutePath().normalize(), spells.size(), monsters.size(), weapons.size(), sections.size(),
+                guide.size());
+    }
+
+    private SourceText read(String file) {
+        Path path = directory.resolve(file);
+        if (!Files.isRegularFile(path)) {
+            LOG.warn("Arquivo de regras ausente: {}", path.toAbsolutePath().normalize());
+            return SourceText.of("");
+        }
+        try {
+            return SourceText.of(Files.readString(path));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public List<Spell> spells() {
+        return spells;
+    }
+
+    public List<Monster> monsters() {
+        return monsters;
+    }
+
+    public List<Weapon> weapons() {
+        return weapons;
+    }
+
+    /** Livro do Jogador inteiro, menos as descrições de magias. */
+    public List<Section> sections() {
+        return sections;
+    }
+
+    public List<Section> guide() {
+        return guide;
+    }
+
+    public Spell spell(String id) {
+        Spell spell = spellsById.get(id);
+        if (spell == null) {
+            throw new NotFoundException("Magia não encontrada no compêndio.");
+        }
+        return spell;
+    }
+
+    /** null quando o id não existe: uma ficha antiga não pode quebrar a mesa. */
+    public Spell findSpell(String id) {
+        return spellsById.get(id);
+    }
+
+    public Weapon findWeapon(String id) {
+        return weaponsById.get(id);
+    }
+}

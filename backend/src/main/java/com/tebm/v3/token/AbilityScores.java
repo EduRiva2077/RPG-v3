@@ -13,6 +13,22 @@ public record AbilityScores(
         @Min(1) @Max(30) int wisdom,
         @Min(1) @Max(30) int charisma
 ) {
+    public int score(String code) {
+        return switch (code) {
+            case "FOR" -> strength;
+            case "DES" -> dexterity;
+            case "CON" -> constitution;
+            case "INT" -> intelligence;
+            case "SAB" -> wisdom;
+            case "CAR" -> charisma;
+            default -> throw new IllegalArgumentException("Habilidade desconhecida: " + code);
+        };
+    }
+
+    public int modifier(String code) {
+        return modifier(score(code));
+    }
+
     /** Modificador de habilidade: (valor - 10) / 2, arredondado para baixo. */
     public static int modifier(int score) {
         return Math.floorDiv(score - 10, 2);

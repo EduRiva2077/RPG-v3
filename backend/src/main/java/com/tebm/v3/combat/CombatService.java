@@ -56,7 +56,7 @@ public class CombatService {
     public void end(UUID sceneId) {
         Scene scene = scenes.require(sceneId);
         requireCombat(scene);
-        chronicle.record(scene, null, "O combate terminou.");
+        chronicle.record(scene, "O combate terminou.");
         scene.setTurn(0, null);
     }
 
@@ -68,14 +68,14 @@ public class CombatService {
         TurnOrder.after(tokens.findBySceneIdOrderByCreatedAt(scene.getId()), leaving.getId())
                 .filter(next -> !next.token().getId().equals(leaving.getId()))
                 .ifPresentOrElse(next -> {
-                    next.token().setMovementUsedM(0);
+                    next.token().beginTurn();
                     scene.setTurn(scene.getRound() + (next.newRound() ? 1 : 0), next.token().getId());
                 }, () -> scene.setTurn(0, null));
     }
 
     private void beginTurn(Scene scene, Token token, int round, String message) {
-        chronicle.record(scene, token, round, message);
-        token.setMovementUsedM(0);
+        chronicle.record(scene, round, message, List.of(token));
+        token.beginTurn();
         scene.setTurn(round, token.getId());
     }
 

@@ -3,15 +3,37 @@ import {
 } from '@angular/core';
 import { assetUrl } from '../../core/api';
 import { iconPath } from '../../core/icons';
-import { BoardToken, MovePreview, Terrain } from '../../core/models';
+import { cellsPath, decodeCells } from '../../core/cells';
+import { Area, BoardToken, MovePreview, Terrain } from '../../core/models';
 import { paintTerrain } from '../../core/terrain';
 
 /** Unidades do desenho por metro. */
 const U = 40;
 const DRAG_THRESHOLD_PX = 5;
+const SQUARE_M = 1.5;
 
 export interface TokenDrag {
   tokenId: string;
+  x: number;
+  y: number;
+}
+
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Pincel de quadrados: side é o lado em quadrados e tone só muda a cor do rastro. */
+export interface Brush {
+  side: number;
+  tone: 'light' | 'dark';
+}
+
+/** Onde o Mestre clicou enquanto escolhia o alvo de uma ação. */
+export interface Aim {
+  tokenId: string | null;
   x: number;
   y: number;
 }
@@ -41,7 +63,23 @@ export class BoardComponent {
   /** false na tela dos jogadores: sem arrasto, sempre enquadrado. */
   readonly interactive = input(true);
 
+  /** Área livre para enquadrar o mapa; null usa o espaço das barras da mesa. */
+  readonly insets = input<Insets | null>(null);
+  readonly labelSize = input(1);
+
+  readonly fogEnabled = input(false);
+  readonly revealed = input('');
+  readonly difficult = input('');
+  readonly brush = input<Brush | null>(null);
+  /** true enquanto uma ação espera um alvo ou ponto no mapa. */
+  readonly aiming = input(false);
+  readonly area = input<Area | null>(null);
+  readonly targets = input<string[]>([]);
+
   readonly selected = output<string | null>();
+  readonly aimed = output<Aim>();
+  readonly hovered = output<Aim>();
+  readonly painted = output<number[]>();
   readonly dragging = output<TokenDrag>();
   readonly dropped = output<TokenDrag>();
   readonly cancelled = output<void>();
@@ -57,20 +95,39 @@ export class BoardComponent {
     return map ? assetUrl(map) : paintTerrain(this.terrain(), this.widthM(), this.heightM());
   });
 
+  readonly columns = computed(() => Math.ceil(this.widthM() / SQUARE_M - 0.001));
+  readonly rows = computed(() => Math.ceil(this.heightM() / SQUARE_M - 0.001));
+  readonly fog = computed(() => {
+    if (!this.fogEnabled()) {
+      return '';
+    }
+    const revealed = decodeCells(this.revealed());
+    return cellsPath((n) => !revealed(n), this.columns(), this.rows(), SQUARE_M * U);
+  });
+  readonly rough = computed(() =>
+    this.difficult() ? cellsPath(decodeCells(this.difficult()), this.columns(), this.rows(), SQUARE_M * U) : '');
+  private readonly stroke = signal<ReadonlySet<number>>(new Set());
+  readonly strokePath = computed(() => {
+    const cells = this.stroke();
+    return cells.size ? cellsPath((n) => cells.has(n), this.columns(), this.rows(), SQUARE_M * U) : '';
+  });
+
   readonly fit = computed(() => {
     const { w, h } = this.size();
     // Espaço das barras: elas quebram em mais linhas em telas estreitas (ver table.page.scss).
-    const top = !this.interactive() || w > 1200 ? 76 : w > 960 ? 134 : 186;
-    const bottom = this.interactive() ? 96 : 28;
-    const k = Math.max(0.02, Math.min((w - 40) / this.w(), (h - top - bottom) / this.h()));
-    return { k, x: (w - this.w() * k) / 2, y: top + (h - top - bottom - this.h() * k) / 2 };
+    const free = this.insets()
+      ?? { top: w > 1200 ? 76 : w > 960 ? 134 : 186, bottom: 96, left: 20, right: 20 };
+    const width = w - free.left - free.right;
+    const height = h - free.top - free.bottom;
+    const k = Math.max(0.02, Math.min(width / this.w(), height / this.h()));
+    return { k, x: free.left + (width - this.w() * k) / 2, y: free.top + (height - this.h() * k) / 2 };
   });
   readonly view = computed(() => (this.interactive() && this.camera()) || this.fit());
   readonly transform = computed(() => {
     const { x, y, k } = this.view();
     return `translate(${x} ${y}) scale(${k})`;
   });
-  readonly labelScale = computed(() => Math.max(1, 1 / this.view().k));
+  readonly labelScale = computed(() => Math.max(1, this.labelSize() / this.view().k));
   readonly moved = computed(() => this.camera() !== null);
 
   readonly pieces = computed(() => {
@@ -92,6 +149,22 @@ export class BoardComponent {
     });
   });
 
+  readonly areaShape = computed(() => {
+    const a = this.area();
+    if (!a) {
+      return null;
+    }
+    const s = a.sizeM * U;
+    const path = {
+      SPHERE: `M${-s} 0a${s} ${s} 0 1 0 ${2 * s} 0a${s} ${s} 0 1 0 ${-2 * s} 0z`,
+      CYLINDER: `M${-s} 0a${s} ${s} 0 1 0 ${2 * s} 0a${s} ${s} 0 1 0 ${-2 * s} 0z`,
+      CUBE: `M${-s / 2} ${-s / 2}h${s}v${s}h${-s}z`,
+      CONE: `M0 0L${s} ${-s / 2}L${s} ${s / 2}z`,
+      LINE: `M0 ${-0.75 * U}h${s}v${1.5 * U}h${-s}z`,
+    }[a.shape];
+    return { path, transform: `translate(${a.x * U} ${a.y * U}) rotate(${a.angle})` };
+  });
+
   /** Fantasma, linha e medida durante o arrasto. */
   readonly ghost = computed(() => {
     const drag = this.drag();
@@ -106,11 +179,14 @@ export class BoardComponent {
       ? [
           p.limited ? `${m(p.usedM)} / ${m(p.speedM)} m` : `${m(p.distanceM)} m`,
           p.reason ?? (p.limited ? `${m(p.remainingM)} m restantes` : ''),
+          p.costM > p.distanceM ? `Terreno custa ${m(p.costM)} m` : '',
+          ...p.warnings,
         ].filter(Boolean)
       : [];
     return {
       x, y, lines,
-      fromX: token.x * U, fromY: token.y * U,
+      line: (p?.path.length ? p.path : [token, drag]).map((q) => `${q.x * U},${q.y * U}`).join(' '),
+      danger: !!p?.warnings.length,
       r: (token.spaceM * U) / 2 - 3,
       blocked: p ? !p.allowed : false,
       labelK: 1 / this.view().k,
@@ -122,6 +198,7 @@ export class BoardComponent {
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private grab: { id: string; dx: number; dy: number; startX: number; startY: number } | null = null;
   private panned = false;
+  private painting: { x: number; y: number } | null = null;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -150,8 +227,11 @@ export class BoardComponent {
   }
 
   cancelDrag(): void {
+    this.painting = null;
+    this.stroke.set(new Set());
     if (this.grab) {
       this.grab = null;
+      this.panned = true; // soltar o botão depois de cancelar não é um clique no vazio
       this.drag.set(null);
       this.cancelled.emit();
     }
@@ -178,8 +258,13 @@ export class BoardComponent {
       this.cancelDrag();
       return;
     }
-    const id = (e.target as Element).closest('[data-token]')?.getAttribute('data-token');
-    const token = e.button === 0 && id ? this.tokens().find((t) => t.id === id) : null;
+    if (this.brush() && e.button === 0) {
+      this.painting = this.toMeters(p.x, p.y);
+      this.dab(this.painting);
+      return;
+    }
+    const id = this.tokenAt(e);
+    const token = e.button === 0 && id && !this.aiming() ? this.tokens().find((t) => t.id === id) : null;
     if (token) {
       const at = this.toMeters(p.x, p.y);
       this.grab = { id: token.id, dx: token.x - at.x, dy: token.y - at.y, startX: p.x, startY: p.y };
@@ -189,10 +274,24 @@ export class BoardComponent {
 
   onMove(e: PointerEvent): void {
     const before = this.pointers.get(e.pointerId);
+    const p = this.local(e);
     if (!before) {
+      if (this.aiming()) {
+        this.hovered.emit({ tokenId: this.tokenAt(e), ...this.toMeters(p.x, p.y) });
+      }
       return;
     }
-    const p = this.local(e);
+    if (this.painting) {
+      // Preenche o caminho entre dois eventos: o mouse anda mais rápido que os quadrados.
+      const to = this.toMeters(p.x, p.y);
+      const from = this.painting;
+      const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (SQUARE_M / 2)) || 1;
+      for (let i = 1; i <= steps; i++) {
+        this.dab({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
+      }
+      this.painting = to;
+      return;
+    }
     if (this.grab) {
       if (this.drag() || Math.hypot(p.x - this.grab.startX, p.y - this.grab.startY) > DRAG_THRESHOLD_PX) {
         const at = this.toMeters(p.x, p.y);
@@ -203,7 +302,7 @@ export class BoardComponent {
       return;
     }
     if (this.pointers.size === 1) {
-      if (this.panned || Math.hypot(p.x - before.x, p.y - before.y) > 2) {
+      if (this.panned || Math.hypot(p.x - before.x, p.y - before.y) > (this.aiming() ? DRAG_THRESHOLD_PX : 2)) {
         this.panned = true;
         this.pan(p.x - before.x, p.y - before.y);
         this.pointers.set(e.pointerId, p);
@@ -225,7 +324,17 @@ export class BoardComponent {
       return;
     }
     const drag = this.drag();
-    if (e.type === 'pointercancel') {
+    if (this.painting) {
+      const cells = [...this.stroke()];
+      this.painting = null;
+      this.stroke.set(new Set());
+      if (e.type !== 'pointercancel' && cells.length) {
+        this.painted.emit(cells);
+      }
+    } else if (this.aiming() && !this.panned && e.type !== 'pointercancel' && this.pointers.size === 0) {
+      const p = this.local(e);
+      this.aimed.emit({ tokenId: this.tokenAt(e), ...this.toMeters(p.x, p.y) });
+    } else if (e.type === 'pointercancel') {
       this.cancelDrag();
     } else if (drag) {
       this.dropped.emit(drag);
@@ -234,6 +343,24 @@ export class BoardComponent {
     }
     this.grab = null;
     this.drag.set(null);
+  }
+
+  /** A captura do ponteiro troca o alvo do evento para o SVG; por isso o ponto é consultado de novo. */
+  private tokenAt(e: PointerEvent): string | null {
+    return document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-token]')?.getAttribute('data-token') ?? null;
+  }
+
+  private dab(at: { x: number; y: number }): void {
+    const side = this.brush()?.side ?? 1;
+    const column = Math.floor(at.x / SQUARE_M - (side - 1) / 2);
+    const row = Math.floor(at.y / SQUARE_M - (side - 1) / 2);
+    const cells = new Set(this.stroke());
+    for (let r = Math.max(0, row); r < Math.min(this.rows(), row + side); r++) {
+      for (let c = Math.max(0, column); c < Math.min(this.columns(), column + side); c++) {
+        cells.add(r * this.columns() + c);
+      }
+    }
+    this.stroke.set(cells);
   }
 
   private pan(dx: number, dy: number): void {
@@ -253,7 +380,7 @@ export class BoardComponent {
 
   private describe(t: BoardToken): string {
     const hp = t.hitPoints === null ? '' : `, ${t.hitPoints} de ${t.maxHitPoints} PV`;
-    return `${t.name}${hp}${t.hidden ? ', oculto' : ''}${t.defeated ? ', caído' : ''}`;
+    return `${t.name}${hp}${t.hidden ? ', oculto' : ''}${t.defeated ? ', derrotado' : ''}`;
   }
 }
 

@@ -30,6 +30,8 @@ spring:
 tebm:
   # Imagens enviadas (mapas e tokens). No Docker é um volume persistente.
   assets-dir: ${ASSETS_DIR:./data/assets}
+  # Livros já convertidos em texto; alimentam magias, monstros, armas e o Oráculo.
+  rules-dir: ${RULES_DIR:../docs/rules}
   # Endereços de onde o frontend pode ser aberto. A última entrada cobre o GitHub Codespaces.
   allowed-origins: >-
     ${ALLOWED_ORIGINS:http://localhost:4200,http://localhost:80,http://localhost},https://${CODESPACE_NAME:codespace}-4200.app.github.dev

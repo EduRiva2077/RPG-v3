@@ -3,6 +3,8 @@ package com.tebm.v3.scene;
 import com.tebm.v3.asset.AssetService;
 import com.tebm.v3.campaign.CampaignService;
 import com.tebm.v3.chronicle.ChronicleService;
+import com.tebm.v3.scene.SceneDtos.Layer;
+import com.tebm.v3.scene.SceneDtos.PaintRequest;
 import com.tebm.v3.scene.SceneDtos.SceneRequest;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
 import com.tebm.v3.token.Token;
@@ -34,7 +36,8 @@ public class SceneService {
     @Transactional(readOnly = true)
     public List<SceneResponse> list(UUID campaignId) {
         campaigns.get(campaignId);
-        return scenes.findByCampaignIdOrderByCreatedAt(campaignId).stream().map(SceneResponse::from).toList();
+        return scenes.findByCampaignIdOrderByCreatedAt(campaignId).stream()
+                .map(s -> SceneResponse.from(s, scenes.isPresented(s))).toList();
     }
 
     @Transactional
@@ -42,7 +45,7 @@ public class SceneService {
         campaigns.touch(campaignId);
         Scene scene = Scene.create(campaignId);
         apply(scene, request);
-        return SceneResponse.from(scenes.save(scene));
+        return SceneResponse.from(scenes.save(scene), false);
     }
 
     @Transactional
@@ -63,6 +66,36 @@ public class SceneService {
         chronicle.deleteAll(sceneId);
         tokens.deleteBySceneId(sceneId);
         scenes.delete(scene);
+    }
+
+    @Transactional
+    public void paint(UUID sceneId, PaintRequest request) {
+        Scene scene = scenes.require(sceneId);
+        boolean fog = request.layer() == Layer.FOG;
+        chronicle.recordCells(scene, fog
+                ? (request.on() ? "Parte do mapa foi revelada." : "Parte do mapa foi coberta pela névoa.")
+                : (request.on() ? "Terreno difícil marcado." : "Terreno difícil removido."));
+        CellSet before = fog ? scene.getRevealed() : scene.getDifficult();
+        int size = scene.columns() * scene.rows();
+        CellSet after = request.everything()
+                ? request.on() ? CellSet.all(size) : CellSet.none()
+                : before.with(request.cells(), request.on(), size);
+        scene.setCells(scene.isFogEnabled(), fog ? after : scene.getRevealed(), fog ? scene.getDifficult() : after);
+    }
+
+    @Transactional
+    public void setFog(UUID sceneId, boolean enabled) {
+        Scene scene = scenes.require(sceneId);
+        if (scene.isFogEnabled() != enabled) {
+            chronicle.recordCells(scene, enabled ? "A névoa cobriu o mapa." : "A névoa se dissipou.");
+            scene.setCells(enabled, scene.getRevealed(), scene.getDifficult());
+        }
+    }
+
+    /** Passa a mostrar esta cena na tela dos jogadores. */
+    @Transactional
+    public void present(UUID sceneId) {
+        scenes.require(sceneId).present();
     }
 
     private void apply(Scene scene, SceneRequest r) {

@@ -1,22 +1,25 @@
 package com.tebm.v3.movement;
 
 import com.tebm.v3.scene.Scene;
+import com.tebm.v3.token.Attack;
 import com.tebm.v3.token.Condition;
+import com.tebm.v3.token.Stance;
 import com.tebm.v3.token.Token;
 
 import java.util.List;
 import java.util.Optional;
 
+import static com.tebm.v3.scene.CellSet.SQUARE_M;
+
 /**
  * Regras de movimento do D&D 5e (2014), sem banco nem HTTP.
  * Fonte: docs/rules/engine/02-movimento-e-distancia.md.
  *
- * Com grid, o token encaixa nos quadrados de 1,5 m e a diagonal custa um quadrado.
- * Sem grid, a posição é livre e a distância é a reta em metros.
+ * Com grid, o token encaixa nos quadrados de 1,5 m, contorna obstáculos e a diagonal custa um quadrado.
+ * Sem grid, a posição é livre e o trajeto é a reta em metros.
  */
 public final class MovementRules {
 
-    public static final double SQUARE_M = 1.5;
     private static final double EPSILON = 0.001;
 
     public record Point(double x, double y) {
@@ -24,13 +27,16 @@ public final class MovementRules {
 
     /**
      * @param reason     por que não pode (null quando allowed)
-     * @param costM      custo do trajeto; maior que a distância quando rastejando
+     * @param costM      custo do trajeto; maior que a distância em terreno difícil ou rastejando
      * @param usedM      movimento gasto no turno depois deste trajeto
      * @param remainingM quanto sobra; negativo quando passa do deslocamento
      * @param limited    true quando o deslocamento do turno está sendo cobrado
+     * @param path       trajeto a desenhar, do início ao fim
+     * @param warnings   consequências que não impedem o movimento, como ataques de oportunidade
      */
     public record Move(boolean allowed, String reason, double x, double y, double distanceM, double costM,
-                       double usedM, double speedM, double remainingM, boolean limited) {
+                       double usedM, double speedM, double remainingM, boolean limited, List<Point> path,
+                       List<String> warnings) {
     }
 
     private MovementRules() {
@@ -39,22 +45,55 @@ public final class MovementRules {
     /** Modo Mestre: arruma a cena livremente, só respeitando os limites do mapa. */
     public static Move place(Scene scene, Token token, double x, double y) {
         Point target = settle(scene, token, x, y);
-        double distance = distance(scene, token, target);
-        return new Move(true, null, target.x(), target.y(), distance, distance, token.getMovementUsedM(),
-                token.getSpeedM(), token.getSpeedM() - token.getMovementUsedM(), false);
+        double distance = round(straightDistance(scene, token, target));
+        double speed = token.movementAllowanceM();
+        return new Move(true, null, target.x(), target.y(), distance, distance, token.getMovementUsedM(), speed,
+                speed - token.getMovementUsedM(), false, List.of(new Point(token.getX(), token.getY()), target), List.of());
     }
 
-    /** Modo Jogar: aplica condições, ocupação de espaço e, em combate, turno e deslocamento. */
+    /** Modo Jogar: caminho, terreno, condições, ocupação de espaço e, em combate, turno e deslocamento. */
     public static Move play(Scene scene, Token token, List<Token> all, double x, double y) {
         Point target = settle(scene, token, x, y);
-        double distance = distance(scene, token, target);
-        double cost = token.getConditions().contains(Condition.CAIDO) ? distance * 2 : distance;
+        PathFinder.Path path = new PathFinder(scene, token, all).find(target);
+        double distance = path == null ? straightDistance(scene, token, target) : path.distanceM();
+        double cost = path == null ? distance : path.costM();
         boolean limited = scene.inCombat();
+        double speed = token.movementAllowanceM();
         double used = round(limited ? token.getMovementUsedM() + cost : cost);
-        double remaining = round(token.getSpeedM() - used);
+        double remaining = round(speed - used);
         String reason = refusal(scene, token, all, target, limited && remaining < -EPSILON);
-        return new Move(reason == null, reason, target.x(), target.y(), round(distance), round(cost), used,
-                token.getSpeedM(), remaining, limited);
+        if (reason == null && path == null) {
+            reason = "Caminho bloqueado por inimigos";
+        }
+        List<Point> points = path == null ? List.of(new Point(token.getX(), token.getY()), target) : path.points();
+        return new Move(reason == null, reason, target.x(), target.y(), round(distance), round(cost), used, speed,
+                remaining, limited, points, reason == null && limited ? opportunityAttacks(token, all, points) : List.of());
+    }
+
+    /** Hostis cujo alcance o token abandona em algum ponto do trajeto. */
+    private static List<String> opportunityAttacks(Token token, List<Token> all, List<Point> path) {
+        if (token.getStance() == Stance.DESENGAJADO) {
+            return List.of();
+        }
+        return all.stream()
+                .filter(o -> o.isHostileTo(token) && o.getHitPoints() > 0)
+                .filter(o -> o.getConditions().stream().noneMatch(c -> c.preventsActions() || c == Condition.CEGO))
+                .filter(o -> token.getConditions().stream().noneMatch(c -> c == Condition.INVISIVEL))
+                .filter(o -> {
+                    double reach = o.getAttacks().stream().filter(a -> a.reachM() != null)
+                            .mapToDouble(Attack::reachM).max().orElse(SQUARE_M);
+                    double limit = reach - SQUARE_M + (o.getSize().spaceM() + token.getSize().spaceM()) / 2 + EPSILON;
+                    boolean inside = false;
+                    for (Point p : path) {
+                        boolean near = Math.max(Math.abs(p.x() - o.getX()), Math.abs(p.y() - o.getY())) <= limit;
+                        if (inside && !near) {
+                            return true;
+                        }
+                        inside = near;
+                    }
+                    return false;
+                })
+                .map(o -> "Ataque de oportunidade de " + o.getName()).toList();
     }
 
     /** Procura em quadrados cada vez mais distantes do ponto pedido. */
@@ -123,7 +162,7 @@ public final class MovementRules {
         return Math.max(0, Math.min(lastSquare, square)) * SQUARE_M + footprint / 2;
     }
 
-    private static double distance(Scene scene, Token token, Point to) {
+    private static double straightDistance(Scene scene, Token token, Point to) {
         double dx = Math.abs(to.x() - token.getX());
         double dy = Math.abs(to.y() - token.getY());
         return scene.isGridEnabled()

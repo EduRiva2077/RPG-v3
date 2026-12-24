@@ -1,5 +1,6 @@
 package com.tebm.v3.token;
 
+import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -11,6 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -84,6 +88,58 @@ public class Token {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 0 = criatura sem níveis de classe. */
+    @Column(name = "character_level", nullable = false)
+    private int level;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "character_class", length = 20)
+    private CharacterClass characterClass;
+
+    @Column(name = "proficiency_bonus", nullable = false)
+    private int proficiencyBonus = 2;
+
+    /** Bônus de resistência já prontos do bloco de um monstro; vazio para personagens. */
+    @Convert(converter = TokenColumns.Bonuses.class)
+    @Column(name = "save_bonuses", nullable = false, columnDefinition = "text")
+    private Map<String, Integer> saveBonuses = Map.of();
+
+    @Convert(converter = TokenColumns.Attacks.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<Attack> attacks = List.of();
+
+    @Convert(converter = TokenColumns.Strings.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<String> weapons = List.of();
+
+    @Convert(converter = TokenColumns.Strings.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<String> spells = List.of();
+
+    @Convert(converter = TokenColumns.Numbers.class)
+    @Column(name = "slots_used", nullable = false, columnDefinition = "text")
+    private List<Integer> slotsUsed = List.of();
+
+    @Column(name = "extra_movement_m", nullable = false)
+    private double extraMovementM;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Stance stance;
+
+    @Column(name = "death_successes", nullable = false)
+    private int deathSuccesses;
+
+    @Column(name = "death_failures", nullable = false)
+    private int deathFailures;
+
+    @Column(length = 80)
+    private String concentration;
+
+    /** CD do teste de Constituição pendente depois de sofrer dano; null quando não há teste a fazer. */
+    @Column(name = "concentration_dc")
+    private Integer concentrationDc;
+
     protected Token() {
     }
 
@@ -113,6 +169,199 @@ public class Token {
         initiative = r.initiative();
         abilities = r.abilities();
         notes = r.notes();
+        level = r.level();
+        characterClass = r.characterClass();
+        proficiencyBonus = level > 0 || r.proficiencyBonus() == null
+                ? CharacterClass.proficiencyBonus(level) : r.proficiencyBonus();
+        saveBonuses = r.saveBonuses() == null ? Map.of() : Map.copyOf(r.saveBonuses());
+        attacks = r.attacks() == null ? List.of() : List.copyOf(r.attacks());
+        weapons = r.weapons() == null ? List.of() : List.copyOf(r.weapons());
+        spells = r.spells() == null ? List.of() : List.copyOf(r.spells());
+    }
+
+    /** O mesmo personagem em outra cena, com PV, espaços de magia e condições de agora. */
+    Token copyTo(UUID otherScene) {
+        Token copy = new Token();
+        copy.id = UUID.randomUUID();
+        copy.sceneId = otherScene;
+        copy.createdAt = Instant.now();
+        copy.name = name;
+        copy.subtitle = subtitle;
+        copy.kind = kind;
+        copy.size = size;
+        copy.icon = icon;
+        copy.imageAssetId = imageAssetId;
+        copy.maxHitPoints = maxHitPoints;
+        copy.armorClass = armorClass;
+        copy.speedM = speedM;
+        copy.abilities = abilities;
+        copy.notes = notes;
+        copy.level = level;
+        copy.characterClass = characterClass;
+        copy.proficiencyBonus = proficiencyBonus;
+        copy.saveBonuses = saveBonuses;
+        copy.attacks = attacks;
+        copy.weapons = weapons;
+        copy.spells = spells;
+        copy.restore(state());
+        copy.beginTurn();
+        return copy;
+    }
+
+    public TokenState state() {
+        return new TokenState(id, x, y, hitPoints, movementUsedM, extraMovementM, stance, conditions, slotsUsed,
+                deathSuccesses, deathFailures, concentration, concentrationDc);
+    }
+
+    public void restore(TokenState s) {
+        x = s.x();
+        y = s.y();
+        hitPoints = Math.min(maxHitPoints, s.hitPoints());
+        movementUsedM = s.movementUsedM();
+        extraMovementM = s.extraMovementM();
+        stance = s.stance();
+        conditions = Set.copyOf(s.conditions());
+        slotsUsed = List.copyOf(s.slotsUsed());
+        deathSuccesses = s.deathSuccesses();
+        deathFailures = s.deathFailures();
+        concentration = s.concentration();
+        concentrationDc = s.concentrationDc();
+    }
+
+    public void beginTurn() {
+        movementUsedM = 0;
+        extraMovementM = 0;
+        stance = null;
+    }
+
+    /** Disparada: soma o deslocamento mais uma vez neste turno. */
+    public void dash() {
+        extraMovementM += speedM;
+    }
+
+    public double movementAllowanceM() {
+        return speedM + extraMovementM;
+    }
+
+    public void takeStance(Stance stance) {
+        this.stance = stance;
+    }
+
+    /** Dano, com as consequências de 0 PV e de concentração (Livro do Jogador, capítulos 9 e 10). */
+    public void damage(int amount, boolean critical) {
+        if (amount <= 0) {
+            return;
+        }
+        if (hitPoints == 0) {
+            deathSuccesses = 0;
+            deathFailures = amount >= maxHitPoints ? 3 : Math.min(3, deathFailures + (critical ? 2 : 1));
+            return;
+        }
+        int excess = amount - hitPoints;
+        hitPoints = Math.max(0, -excess);
+        if (hitPoints == 0) {
+            stopConcentrating();
+            deathSuccesses = 0;
+            deathFailures = excess >= maxHitPoints ? 3 : 0;
+        } else if (concentration != null) {
+            concentrationDc = Math.max(concentrationDc == null ? 0 : concentrationDc, Math.max(10, amount / 2));
+        }
+    }
+
+    public void heal(int amount) {
+        if (amount > 0) {
+            hitPoints = Math.min(maxHitPoints, hitPoints + amount);
+            deathSuccesses = 0;
+            deathFailures = 0;
+        }
+    }
+
+    public boolean isDead() {
+        return hitPoints == 0 && (kind != TokenKind.PLAYER || deathFailures >= 3);
+    }
+
+    public boolean isStable() {
+        return hitPoints == 0 && deathSuccesses >= 3 && deathFailures < 3;
+    }
+
+    /** Teste de resistência contra a morte com o valor natural do d20. */
+    public void deathSave(int d20) {
+        if (d20 == 20) {
+            heal(1);
+        } else if (d20 >= 10) {
+            deathSuccesses = Math.min(3, deathSuccesses + 1);
+        } else {
+            deathFailures = Math.min(3, deathFailures + (d20 == 1 ? 2 : 1));
+        }
+    }
+
+    public void concentrateOn(String spell) {
+        concentration = spell;
+        concentrationDc = null;
+    }
+
+    public void stopConcentrating() {
+        concentrateOn(null);
+    }
+
+    public void concentrationKept() {
+        concentrationDc = null;
+    }
+
+    public int slotsMax(int spellLevel) {
+        return characterClass == null ? 0 : characterClass.slots(level)[spellLevel - 1];
+    }
+
+    public int slotsUsed(int spellLevel) {
+        return slotsUsed.size() < spellLevel ? 0 : slotsUsed.get(spellLevel - 1);
+    }
+
+    public void setSlotsUsed(int spellLevel, int used) {
+        List<Integer> next = new ArrayList<>();
+        for (int l = 1; l <= 9; l++) {
+            next.add(l == spellLevel ? Math.max(0, Math.min(slotsMax(l), used)) : slotsUsed(l));
+        }
+        slotsUsed = List.copyOf(next);
+    }
+
+    /** Descanso longo: PV e espaços de magia de volta. */
+    public void longRest() {
+        if (!isDead()) {
+            heal(maxHitPoints);
+        }
+        slotsUsed = List.of();
+        stopConcentrating();
+    }
+
+    public int saveBonus(String ability) {
+        Integer ready = saveBonuses.get(ability);
+        if (ready != null) {
+            return ready;
+        }
+        boolean proficient = characterClass != null && characterClass.saves().contains(ability);
+        return abilities.modifier(ability) + (proficient ? proficiencyBonus : 0);
+    }
+
+    /** Habilidade de conjuração: a da classe ou, para criaturas, a mental mais alta. */
+    public String spellAbility() {
+        if (characterClass != null && characterClass.spellAbility() != null) {
+            return characterClass.spellAbility();
+        }
+        String best = "INT";
+        for (String code : List.of("SAB", "CAR")) {
+            if (abilities.score(code) > abilities.score(best)) {
+                best = code;
+            }
+        }
+        return best;
+    }
+
+    public int spellAttackBonus() {
+        return abilities.modifier(spellAbility()) + proficiencyBonus;
+    }
+
+    public int spellSaveDc() {
+        return 8 + spellAttackBonus();
     }
 
     public void moveTo(double x, double y) {
@@ -124,10 +373,6 @@ public class Token {
         this.movementUsedM = movementUsedM;
     }
 
-    public void setHitPoints(int hitPoints) {
-        this.hitPoints = Math.max(0, Math.min(maxHitPoints, hitPoints));
-    }
-
     public void setConditions(Set<Condition> conditions) {
         this.conditions = Set.copyOf(conditions);
     }
@@ -136,9 +381,13 @@ public class Token {
         this.initiative = initiative;
     }
 
-    /** Monstros caídos a 0 PV viram cenário; personagens ainda ocupam espaço e têm turno. */
+    /** Mortos viram cenário; personagens inconscientes ainda ocupam espaço e têm turno. */
     public boolean isOutOfFight() {
-        return hitPoints == 0 && kind != TokenKind.PLAYER;
+        return isDead();
+    }
+
+    public boolean isHostileTo(Token other) {
+        return (kind == TokenKind.ENEMY) != (other.kind == TokenKind.ENEMY);
     }
 
     public UUID getId() {
@@ -219,6 +468,54 @@ public class Token {
 
     public String getNotes() {
         return notes;
+    }
+
+    public int getLevel() {
+        return level;
+    }
+
+    public CharacterClass getCharacterClass() {
+        return characterClass;
+    }
+
+    public int getProficiencyBonus() {
+        return proficiencyBonus;
+    }
+
+    public Map<String, Integer> getSaveBonuses() {
+        return saveBonuses;
+    }
+
+    public List<Attack> getAttacks() {
+        return attacks;
+    }
+
+    public List<String> getWeapons() {
+        return weapons;
+    }
+
+    public List<String> getSpells() {
+        return spells;
+    }
+
+    public Stance getStance() {
+        return stance;
+    }
+
+    public int getDeathSuccesses() {
+        return deathSuccesses;
+    }
+
+    public int getDeathFailures() {
+        return deathFailures;
+    }
+
+    public String getConcentration() {
+        return concentration;
+    }
+
+    public Integer getConcentrationDc() {
+        return concentrationDc;
     }
 
     public Instant getCreatedAt() {

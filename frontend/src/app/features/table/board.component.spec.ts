@@ -62,7 +62,7 @@ describe('BoardComponent', () => {
     fire('pointermove', c.x + 200, c.y);
     const preview: MovePreview = {
       allowed: false, reason: 'Além do deslocamento', x: 15.75, y: 3.75, distanceM: 12, costM: 12, usedM: 12,
-      speedM: 9, remainingM: -3, limited: true,
+      speedM: 9, remainingM: -3, limited: true, path: [{ x: 3.75, y: 3.75 }, { x: 15.75, y: 3.75 }], warnings: [],
     };
     fixture.componentRef.setInput('preview', preview);
     fixture.detectChanges();
@@ -70,5 +70,42 @@ describe('BoardComponent', () => {
     expect(ghost.classList).toContain('blocked');
     expect(ghost.textContent).toContain('12 / 9 m');
     expect(ghost.textContent).toContain('Além do deslocamento');
+  });
+
+  it('o pincel pinta os quadrados do caminho sem arrastar tokens', () => {
+    const painted: number[][] = [];
+    fixture.componentInstance.painted.subscribe((c) => painted.push(c));
+    fixture.componentRef.setInput('brush', { side: 1, tone: 'light' });
+    fixture.detectChanges();
+    const c = center();
+    const k = fixture.componentInstance.view().k * 40;
+    fire('pointerdown', c.x, c.y);
+    fire('pointermove', c.x + 4.5 * k, c.y);
+    fire('pointerup', c.x + 4.5 * k, c.y);
+    // 20 colunas; o token está na coluna 2 da linha 2
+    expect(painted.map((p) => p.sort((a, b) => a - b))).toEqual([[42, 43, 44, 45]]);
+    expect(drops).toEqual([]);
+  });
+
+  it('mirando, o clique devolve o token em vez de selecionar', () => {
+    const aims: (string | null)[] = [];
+    fixture.componentInstance.aimed.subscribe((a) => aims.push(a.tokenId));
+    fixture.componentRef.setInput('aiming', true);
+    fixture.detectChanges();
+    const c = center();
+    fire('pointerdown', c.x, c.y);
+    fire('pointerup', c.x, c.y);
+    fire('pointerdown', c.x + 200, c.y);
+    fire('pointerup', c.x + 200, c.y);
+    expect(aims).toEqual(['hero', null]);
+  });
+
+  it('a névoa cobre tudo menos os quadrados revelados', () => {
+    fixture.componentRef.setInput('fogEnabled', true);
+    fixture.componentRef.setInput('revealed', btoa(String.fromCharCode(0b101)));
+    fixture.detectChanges();
+    const path: string = fixture.componentInstance.fog();
+    expect(path.startsWith('M60 0h60v60h-60zM180 0h1020')).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.fog')).not.toBeNull();
   });
 });

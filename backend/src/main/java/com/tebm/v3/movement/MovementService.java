@@ -45,9 +45,10 @@ public class MovementService {
         if (move.x() == token.getX() && move.y() == token.getY()) {
             return;
         }
-        chronicle.record(scene, token, mode == Mode.MASTER
+        chronicle.record(scene, mode == Mode.MASTER
                 ? token.getName() + " foi reposicionado."
-                : token.getName() + " moveu " + meters(move.distanceM()) + " m.");
+                : token.getName() + " moveu " + meters(move.distanceM()) + " m."
+                        + (move.warnings().isEmpty() ? "" : " " + String.join(". ", move.warnings()) + "."), token);
         token.moveTo(move.x(), move.y());
         if (move.limited()) {
             token.setMovementUsedM(move.usedM());

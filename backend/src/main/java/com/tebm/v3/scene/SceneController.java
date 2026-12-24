@@ -2,6 +2,8 @@ package com.tebm.v3.scene;
 
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
+import com.tebm.v3.scene.SceneDtos.FogRequest;
+import com.tebm.v3.scene.SceneDtos.PaintRequest;
 import com.tebm.v3.scene.SceneDtos.SceneRequest;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
 import jakarta.validation.Valid;
@@ -45,6 +47,24 @@ public class SceneController {
     @PutMapping("/scenes/{sceneId}")
     public BoardResponse update(@PathVariable UUID sceneId, @Valid @RequestBody SceneRequest request) {
         service.update(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @PostMapping("/scenes/{sceneId}/cells")
+    public BoardResponse paint(@PathVariable UUID sceneId, @Valid @RequestBody PaintRequest request) {
+        service.paint(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @PutMapping("/scenes/{sceneId}/fog")
+    public BoardResponse fog(@PathVariable UUID sceneId, @RequestBody FogRequest request) {
+        service.setFog(sceneId, request.enabled());
+        return boards.get(sceneId);
+    }
+
+    @PostMapping("/scenes/{sceneId}/present")
+    public BoardResponse present(@PathVariable UUID sceneId) {
+        service.present(sceneId);
         return boards.get(sceneId);
     }
 

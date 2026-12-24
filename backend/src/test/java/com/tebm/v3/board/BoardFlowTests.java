@@ -180,6 +180,201 @@ class BoardFlowTests {
         post("/combat/start", 409, "{\"initiatives\":{}}");
     }
 
+    @Test
+    void movementGoesAroundEnemiesAndPaysForDifficultTerrain() throws Exception {
+        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 3.75);
+        addToken("Orc", "ENEMY", "MEDIUM", 2.25, 3.75);
+        JsonNode move = preview(hero, 3.75, 3.75, "PLAY");
+        assertThat(move.get("allowed").asBoolean()).isTrue();
+        assertThat(move.get("path")).hasSize(3);
+        assertThat(move.at("/path/1/y").asDouble()).isNotEqualTo(3.75);
+
+        // Coluna 5 inteira vira terreno difícil (20 colunas, 14 linhas): não há como contornar
+        StringBuilder column = new StringBuilder();
+        for (int row = 0; row < 14; row++) {
+            column.append(row == 0 ? "" : ",").append(row * 20 + 5);
+        }
+        JsonNode board = post("/cells", 200, "{\"layer\":\"DIFFICULT\",\"on\":true,\"cells\":[" + column + "]}");
+        assertThat(board.at("/scene/difficult").asText()).isNotEmpty();
+        move = preview(hero, 9.75, 3.75, "PLAY");
+        assertThat(move.get("distanceM").asDouble()).isEqualTo(9);
+        assertThat(move.get("costM").asDouble()).isEqualTo(10.5);
+        assertThat(post("/undo", 200, "").at("/scene/difficult").asText()).isEmpty();
+    }
+
+    @Test
+    void leavingReachWarnsAboutOpportunityAttackUnlessDisengaged() throws Exception {
+        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+        String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
+        start(hero, 18, orc, 9);
+        assertThat(preview(hero, 0.75, 6.75, "PLAY").at("/warnings/0").asText()).contains("oportunidade de Orc");
+        assertThat(preview(hero, 2.25, 2.25, "PLAY").get("warnings")).isEmpty();
+        post("/tokens/" + hero + "/turn-action", 200, "{\"action\":\"DISENGAGE\"}");
+        assertThat(preview(hero, 0.75, 6.75, "PLAY").get("warnings")).isEmpty();
+        JsonNode board = post("/tokens/" + hero + "/turn-action", 200, "{\"action\":\"DASH\"}");
+        assertThat(token(board, hero).get("speedM").asDouble()).isEqualTo(18);
+    }
+
+    @Test
+    void standingUpCostsHalfTheSpeed() throws Exception {
+        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+        String orc = addToken("Orc", "ENEMY", "MEDIUM", 9.75, 0.75);
+        start(hero, 18, orc, 9);
+        conditions(hero, "\"CAIDO\"");
+        JsonNode board = post("/tokens/" + hero + "/turn-action", 200, "{\"action\":\"STAND_UP\"}");
+        assertThat(token(board, hero).get("conditions")).isEmpty();
+        assertThat(token(board, hero).get("movementUsedM").asDouble()).isEqualTo(4.5);
+    }
+
+    @Test
+    void weaponAttackUsesSheetRangeAndArmorClass() throws Exception {
+        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+        String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
+        // FOR 16 (+3), nível 5 (+3)
+        call(HttpMethod.PUT, scene + "/tokens/" + hero, 200, fighter());
+        assertThat(call(HttpMethod.GET, scene + "/tokens/" + hero + "/actions", 200, "").at("/attacks/0/attackBonus").asInt())
+                .isEqualTo(6);
+        assertThat(attack(hero, orc, 0, "").at("/preview/mode").asText()).isEqualTo("NORMAL");
+        assertThat(attack(hero, orc, 0, ",\"d20\":[8]").at("/roll/hit").asBoolean()).isTrue(); // 14 contra CA 14
+        JsonNode miss = attack(hero, orc, 0, ",\"d20\":[7]");
+        assertThat(miss.at("/roll/hit").asBoolean()).isFalse();
+        assertThat(miss.at("/board/chronicle/0/message").asText()).contains("errou");
+
+        JsonNode critical = attack(hero, orc, 0, ",\"d20\":[20]");
+        assertThat(critical.at("/roll/dice").asText()).isEqualTo("2d8");
+        assertThat(critical.get("board").isNull()).isTrue();
+        JsonNode done = attack(hero, orc, 0, ",\"d20\":[20],\"damageDice\":9");
+        assertThat(done.get("damage").asInt()).isEqualTo(12);
+        assertThat(token(done.get("board"), orc).get("hitPoints").asInt()).isEqualTo(8);
+        assertThat(token(post("/undo", 200, ""), orc).get("hitPoints").asInt()).isEqualTo(20);
+    }
+
+    @Test
+    void attackRollModeFollowsConditionsAndDistance() throws Exception {
+        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+        String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
+        String far = addToken("Goblin", "ENEMY", "SMALL", 27.75, 0.75);
+        call(HttpMethod.PUT, scene + "/tokens/" + hero, 200, fighter());
+        // índices: 0 espada, 1 espada com duas mãos, 2 arco curto, 3 desarmado
+        assertThat(attack(hero, orc, 2, "").at("/preview/mode").asText()).isEqualTo("DISADVANTAGE");
+        assertThat(attack(hero, far, 0, "").at("/preview/reason").asText()).isEqualTo("Fora de alcance");
+        JsonNode longShot = attack(hero, far, 2, "");
+        assertThat(longShot.at("/preview/notes").toString()).contains("alcance longo", "inimigo ao lado");
+        conditions(orc, "\"PARALISADO\"");
+        assertThat(attack(hero, orc, 0, "").at("/preview/mode").asText()).isEqualTo("ADVANTAGE");
+        assertThat(attack(hero, orc, 0, ",\"d20\":[5,12]").at("/roll/critical").asBoolean()).isTrue();
+    }
+
+    @Test
+    void fireballHitsTheAreaAndSpendsASlot() throws Exception {
+        String mage = addToken("Olive", "PLAYER", "MEDIUM", 0.75, 0.75);
+        String a = addToken("Orc", "ENEMY", "MEDIUM", 15.75, 9.75);
+        String b = addToken("Goblin", "ENEMY", "SMALL", 18.75, 9.75);
+        String away = addToken("Lobo", "ENEMY", "MEDIUM", 27.75, 18.75);
+        call(HttpMethod.PUT, scene + "/tokens/" + mage, 200, mage());
+        String cast = "{\"casterId\":\"%s\",\"spellId\":\"bola-de-fogo\",\"slotLevel\":4,\"spendSlot\":true,\"x\":15.75,\"y\":9.75"
+                .formatted(mage);
+        JsonNode preview = post("/spell/preview", 200, cast + "}");
+        assertThat(preview.get("targets")).hasSize(2);
+        assertThat(preview.get("dice").asText()).isEqualTo("9d6");
+        assertThat(preview.get("saveDc").asInt()).isEqualTo(15); // 8 + INT 18 (+4) + proficiência 3
+        post("/spell", 409, cast + ",\"saves\":{},\"dice\":30}");
+        JsonNode denied = post("/spell", 409, cast + ",\"saves\":{\"%s\":5,\"%s\":19},\"dice\":30}".formatted(a, b));
+        assertThat(denied.get("detail").asText()).contains("não tem espaço de 4º nível");
+
+        cast = cast.replace("\"slotLevel\":4", "\"slotLevel\":3");
+        JsonNode board = post("/spell", 200, cast + ",\"saves\":{\"%s\":5,\"%s\":19},\"dice\":18}".formatted(a, b));
+        assertThat(token(board, a).get("hitPoints").asInt()).isEqualTo(2);
+        assertThat(token(board, b).get("hitPoints").asInt()).isEqualTo(11);
+        assertThat(token(board, away).get("hitPoints").asInt()).isEqualTo(20);
+        assertThat(token(board, mage).at("/slots/2/used").asInt()).isEqualTo(1);
+        board = post("/undo", 200, "");
+        assertThat(token(board, a).get("hitPoints").asInt()).isEqualTo(20);
+        assertThat(token(board, mage).at("/slots/2/used").asInt()).isZero();
+    }
+
+    @Test
+    void damageThreatensConcentrationAndZeroHitPointsStartsDeathSaves() throws Exception {
+        String mage = addToken("Olive", "PLAYER", "MEDIUM", 0.75, 0.75);
+        call(HttpMethod.PUT, scene + "/tokens/" + mage, 200, mage());
+        JsonNode board = post("/spell", 200, ("{\"casterId\":\"%s\",\"spellId\":\"voo\",\"slotLevel\":3,\"spendSlot\":true,"
+                + "\"x\":0.75,\"y\":0.75,\"targetIds\":[\"%s\"]}").formatted(mage, mage));
+        assertThat(token(board, mage).get("concentration").asText()).isEqualTo("Voo");
+        board = post("/tokens/" + mage + "/hit-points", 200, "{\"delta\":-4}");
+        assertThat(token(board, mage).get("concentrationDc").asInt()).isEqualTo(10);
+        board = post("/tokens/" + mage + "/concentration", 200, "{\"d20\":3}");
+        assertThat(token(board, mage).get("concentration").isNull()).isTrue();
+
+        post("/tokens/" + mage + "/hit-points", 200, "{\"delta\":-16}");
+        post("/tokens/" + mage + "/death-save", 200, "{\"d20\":1}");
+        board = post("/tokens/" + mage + "/death-save", 200, "{\"d20\":12}");
+        assertThat(token(board, mage).get("deathFailures").asInt()).isEqualTo(2);
+        assertThat(token(board, mage).get("deathSuccesses").asInt()).isEqualTo(1);
+        board = post("/tokens/" + mage + "/death-save", 200, "{\"d20\":20}");
+        assertThat(token(board, mage).get("hitPoints").asInt()).isEqualTo(1);
+        assertThat(token(board, mage).get("deathFailures").asInt()).isZero();
+    }
+
+    @Test
+    void fogHidesEnemiesFromThePlayersScreen() throws Exception {
+        addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+        addToken("Orc", "ENEMY", "MEDIUM", 9.75, 0.75);
+        call(HttpMethod.PUT, scene + "/fog", 200, "{\"enabled\":true}");
+        post("/present", 200, "");
+        JsonNode display = call(HttpMethod.GET, "/api/v1/display", 200, "");
+        assertThat(display.get("tokens")).hasSize(1);
+        post("/cells", 200, "{\"layer\":\"FOG\",\"on\":true,\"cells\":[6]}");
+        assertThat(call(HttpMethod.GET, "/api/v1/display", 200, "").get("tokens")).hasSize(2);
+        post("/undo", 200, "");
+        assertThat(call(HttpMethod.GET, "/api/v1/display", 200, "").get("tokens")).hasSize(1);
+    }
+
+    @Test
+    void charactersTravelBetweenScenesOfTheCampaign() throws Exception {
+        String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
+        post("/tokens/" + hero + "/hit-points", 200, "{\"delta\":-5}");
+        scene = newScene(true);
+        String here = scene.substring(scene.lastIndexOf('/') + 1);
+        JsonNode list = call(HttpMethod.GET, campaign + "/characters?exceptScene=" + here, 200, "");
+        assertThat(list).hasSize(1);
+        JsonNode board = post("/tokens/import", 201, "{\"tokenId\":\"%s\",\"x\":3,\"y\":3}".formatted(hero));
+        assertThat(board.at("/tokens/0/hitPoints").asInt()).isEqualTo(15);
+        assertThat(call(HttpMethod.GET, campaign + "/characters?exceptScene=" + here, 200, "")).isEmpty();
+    }
+
+    @Test
+    void oracleQuotesTheBookAndCampaignRulingsComeFirst() throws Exception {
+        JsonNode answer = ask("Quanto de bônus na CA dá a meia-cobertura?");
+        assertThat(answer.get("verdict").asText()).isEqualTo("RULE_FOUND");
+        assertThat(answer.at("/passages/0/title").asText()).isEqualTo("Cobertura");
+        assertThat(answer.at("/passages/0/page").asInt()).isEqualTo(196);
+        assertThat(ask("xyzzy plugh frobnicar").get("verdict").asText()).isEqualTo("NOT_FOUND");
+        call(HttpMethod.POST, campaign + "/rulings", 201,
+                "{\"title\":\"Espada longa arremessada\",\"ruling\":\"Alcance de 6 m, usa Força e causa 1d6.\"}");
+        answer = ask("Posso arremessar minha espada longa?");
+        assertThat(answer.get("verdict").asText()).isEqualTo("CAMPAIGN_RULE");
+        assertThat(answer.at("/rulings/0/ruling").asText()).contains("6 m");
+    }
+
+    private JsonNode ask(String question) throws Exception {
+        return call(HttpMethod.POST, campaign + "/oracle", 200, "{\"question\":\"" + question + "\"}");
+    }
+
+    private JsonNode attack(String attacker, String target, int index, String extra) throws Exception {
+        return post("/attack", 200, "{\"attackerId\":\"%s\",\"targetId\":\"%s\",\"attack\":%d,\"cover\":\"NONE\"%s}"
+                .formatted(attacker, target, index, extra));
+    }
+
+    private static String fighter() {
+        return sheet("Laufey", "PLAYER", "MEDIUM", false).replaceFirst("\\{",
+                "{\"level\":5,\"characterClass\":\"GUERREIRO\",\"weapons\":[\"espada-longa\",\"arco-curto\"],");
+    }
+
+    private static String mage() {
+        return sheet("Olive", "PLAYER", "MEDIUM", false).replace("\"intelligence\":10", "\"intelligence\":18")
+                .replaceFirst("\\{", "{\"level\":5,\"characterClass\":\"MAGO\",\"spells\":[\"bola-de-fogo\",\"voo\"],");
+    }
+
     private String newScene(boolean grid) throws Exception {
         return "/api/v1/scenes/" + call(HttpMethod.POST, campaign + "/scenes", 201,
                 "{\"name\":\"Cripta\",\"terrain\":\"STONE\",\"widthM\":30,\"heightM\":21,\"gridEnabled\":" + grid + "}")

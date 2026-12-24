@@ -1,9 +1,12 @@
-<svg [class.interactive]="interactive()" [class.light]="!mapAssetId() && terrain() === 'PARCHMENT'"
+<svg [class.interactive]="interactive()" [class.aiming]="aiming() || brush()" [class.light]="!mapAssetId() && terrain() === 'PARCHMENT'"
      (wheel)="onWheel($event)" (pointerdown)="onDown($event)" (pointermove)="onMove($event)"
      (pointerup)="onUp($event)" (pointercancel)="onUp($event)" role="group" aria-label="Tabuleiro">
   <defs>
     <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
       <path class="grid" d="M60 0H0V60" />
+    </pattern>
+    <pattern id="rough" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path class="rough" d="M4 11l4-6 4 6M18 26l4-6 4 6" />
     </pattern>
     <radialGradient id="halo">
       <stop offset="55%" stop-color="#ecc9a2" stop-opacity=".75" />
@@ -18,6 +21,11 @@
       <rect [attr.width]="w()" [attr.height]="h()" fill="url(#grid)" />
     }
 
+    @if (rough()) { <path [attr.d]="rough()" fill="url(#rough)" /> }
+    @if (fog()) { <path class="fog" [attr.d]="fog()" /> }
+    @if (strokePath()) { <path class="stroke" [attr.data-tone]="brush()?.tone" [attr.d]="strokePath()" /> }
+    @if (areaShape(); as a) { <path class="area" [attr.d]="a.path" [attr.transform]="a.transform" /> }
+
     @for (p of pieces(); track p.t.id) {
       <g class="token" [attr.data-token]="p.t.id" [attr.data-kind]="p.t.kind"
          [class.hidden]="p.t.hidden" [class.defeated]="p.t.defeated"
@@ -27,6 +35,9 @@
          [attr.aria-label]="p.label" (keydown.enter)="selected.emit(p.t.id)">
         @if (p.t.id === activeId()) {
           <circle class="halo" [attr.r]="p.r * 1.55" fill="url(#halo)" />
+        }
+        @if (targets().includes(p.t.id)) {
+          <circle class="target" [attr.r]="p.r + 7" />
         }
         @if (p.t.id === selectedId()) {
           <circle class="pick" [attr.r]="p.r + 5" />
@@ -56,8 +67,8 @@
     }
 
     @if (ghost(); as g) {
-      <g class="ghost" [class.blocked]="g.blocked">
-        <line [attr.x1]="g.fromX" [attr.y1]="g.fromY" [attr.x2]="g.x" [attr.y2]="g.y" />
+      <g class="ghost" [class.blocked]="g.blocked" [class.danger]="g.danger">
+        <polyline [attr.points]="g.line" />
         <circle [attr.cx]="g.x" [attr.cy]="g.y" [attr.r]="g.r" />
         @if (g.lines.length) {
           <g [attr.transform]="'translate(' + g.x + ' ' + (g.y - g.r) + ') scale(' + g.labelK + ')'">

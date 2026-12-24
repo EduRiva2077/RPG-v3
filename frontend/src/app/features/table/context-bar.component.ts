@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, effect, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OutputEmitterRef, computed, effect, input, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Condition, Mode, Token } from '../../core/models';
 
@@ -26,10 +26,26 @@ import { Condition, Mode, Token } from '../../core/models';
         }
       </div>
     }
+    @if (dying()) {
+      <form class="panel pop ask" (submit)="$event.preventDefault(); send(deathSave)">
+        <p><strong>Resistência à morte</strong>
+          <span class="muted">{{ token().deathSuccesses }} de 3 sucessos, {{ token().deathFailures }} de 3 fracassos</span></p>
+        <label class="field"><span>d20</span><input type="number" name="d20" min="1" max="20" inputmode="numeric" [(ngModel)]="d20" /></label>
+        <button class="btn primary" [disabled]="busy()">Conferir</button>
+      </form>
+    } @else if (token().concentrationDc) {
+      <form class="panel pop ask" (submit)="$event.preventDefault(); send(concentrationSave)">
+        <p><strong>Manter {{ token().concentration }}?</strong>
+          <span class="muted">Resistência de CON, CD {{ token().concentrationDc }}</span></p>
+        <label class="field"><span>d20</span><input type="number" name="d20" min="1" max="20" inputmode="numeric" [(ngModel)]="d20" /></label>
+        <button class="btn primary" [disabled]="busy()">Conferir</button>
+      </form>
+    }
     <section class="panel bar" [attr.data-kind]="token().kind" [attr.aria-label]="'Selecionado: ' + token().name">
       <div class="who">
         <strong>{{ token().name }}</strong>
-        @if (token().subtitle) { <span class="muted">{{ token().subtitle }}</span> }
+        @if (status()) { <span class="status">{{ status() }}</span> }
+        @else if (token().subtitle) { <span class="muted">{{ token().subtitle }}</span> }
       </div>
       <dl>
         <div><dt>PV</dt><dd [class.low]="token().hitPoints * 4 <= token().maxHitPoints">{{ token().hitPoints }}/{{ token().maxHitPoints }}</dd></div>
@@ -38,6 +54,11 @@ import { Condition, Mode, Token } from '../../core/models';
           @if (inCombat()) { {{ token().movementUsedM | number: '1.0-1' }}/ }{{ token().speedM | number: '1.0-1' }} m</dd></div>
       </dl>
       <div class="actions">
+        <button type="button" class="btn primary" [class.on]="actionOpen()" [attr.aria-expanded]="actionOpen()" [disabled]="token().defeated" (click)="action.emit()">Ação</button>
+        @if (prone()) { <button type="button" class="btn" [disabled]="busy()" (click)="standUp.emit()">Levantar</button> }
+        @if (token().concentration && !token().concentrationDc) {
+          <button type="button" class="btn quiet" [disabled]="busy()" (click)="endConcentration.emit()">Encerrar {{ token().concentration }}</button>
+        }
         <button type="button" class="btn" [class.on]="open() === 'hp'" [attr.aria-expanded]="open() === 'hp'" (click)="show('hp')">PV</button>
         <button type="button" class="btn" [class.on]="open() === 'conditions'" [attr.aria-expanded]="open() === 'conditions'" (click)="show('conditions')">Condição</button>
         <button type="button" class="btn" [class.on]="sheetOpen()" [attr.aria-expanded]="sheetOpen()" (click)="sheet.emit()">Ficha</button>
@@ -62,6 +83,10 @@ import { Condition, Mode, Token } from '../../core/models';
     .low { color: var(--blood-bright); }
     .actions { display: flex; flex-wrap: wrap; gap: .4rem; }
     .pop { padding: .7rem; display: flex; gap: .5rem; }
+    .status { color: var(--moon); }
+    .ask { align-items: end; border-color: var(--moon); }
+    .ask p { display: grid; padding-right: .6rem; }
+    .ask input { width: 5rem; font-size: 1.2rem; }
     .hp { align-items: end; }
     .hp input { width: 8rem; font-size: 1.2rem; }
     .heal { background: #3f5a34; border-color: #3f5a34; font-weight: 700; }
@@ -75,15 +100,32 @@ export class ContextBarComponent {
   readonly conditions = input<Condition[]>([]);
   readonly busy = input(false);
   readonly sheetOpen = input(false);
+  readonly actionOpen = input(false);
 
   readonly hitPoints = output<number>();
   readonly setConditions = output<string[]>();
   readonly sheet = output<void>();
+  readonly action = output<void>();
+  readonly standUp = output<void>();
+  readonly deathSave = output<number>();
+  readonly concentrationSave = output<number>();
+  readonly endConcentration = output<void>();
   readonly toggleHidden = output<void>();
   readonly remove = output<void>();
 
   readonly open = signal<'hp' | 'conditions' | null>(null);
   amount: number | null = null;
+  d20: number | null = null;
+  readonly prone = computed(() => this.token().conditions.some((c) => c.id === 'CAIDO'));
+  readonly dying = computed(() => {
+    const t = this.token();
+    return t.kind === 'PLAYER' && t.defeated && !t.dead && !t.stable;
+  });
+  readonly status = computed(() => {
+    const t = this.token();
+    return t.dead ? 'Fora de combate' : t.stable && t.defeated ? 'Estável, inconsciente'
+      : [t.stance, t.concentration && `Concentrando em ${t.concentration}`].filter(Boolean).join('. ');
+  });
   private lastId = '';
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
@@ -94,6 +136,7 @@ export class ContextBarComponent {
       if (id !== this.lastId) {
         this.lastId = id;
         this.amount = null;
+        this.d20 = null;
         untracked(() => this.open.set(null));
       }
     });
@@ -112,6 +155,13 @@ export class ContextBarComponent {
       this.hitPoints.emit(sign * this.amount!);
       this.amount = null;
       this.open.set(null);
+    }
+  }
+
+  send(to: OutputEmitterRef<number>): void {
+    if (Number.isInteger(this.d20) && this.d20! >= 1 && this.d20! <= 20) {
+      to.emit(this.d20!);
+      this.d20 = null;
     }
   }
 

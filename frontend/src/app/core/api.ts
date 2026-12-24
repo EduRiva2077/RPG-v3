@@ -2,7 +2,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  Board, Campaign, Condition, Creature, Display, Mode, MovePreview, Scene, SceneRequest, TokenRequest,
+  ActionOptions, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, Mode,
+  Monster, MovePreview, OracleAnswer, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
+  TokenRequest, TravelingCharacter, TurnAction, Weapon,
 } from './models';
 
 /** Só conversa com a API; nenhum estado de tela mora aqui. */
@@ -36,8 +38,19 @@ export class Api {
   board(sceneId: string): Observable<Board> {
     return this.http.get<Board>(this.scene(sceneId));
   }
-  display(sceneId: string): Observable<Display> {
-    return this.http.get<Display>(`${this.scene(sceneId)}/display`);
+  /** Sem cena, devolve a que o Mestre está mostrando (null se nenhuma). */
+  display(sceneId?: string): Observable<Display | null> {
+    return this.http.get<Display | null>(sceneId ? `${this.scene(sceneId)}/display` : '/api/v1/display');
+  }
+  present(sceneId: string): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/present`, null);
+  }
+  setFog(sceneId: string, enabled: boolean): Observable<Board> {
+    return this.http.put<Board>(`${this.scene(sceneId)}/fog`, { enabled });
+  }
+  /** cells null vale para o mapa inteiro. */
+  paint(sceneId: string, layer: CellLayer, on: boolean, cells: number[] | null): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/cells`, { layer, on, everything: !cells, cells: cells ?? [] });
   }
   undo(sceneId: string): Observable<Board> {
     return this.http.post<Board>(`${this.scene(sceneId)}/undo`, null);
@@ -79,9 +92,71 @@ export class Api {
   conditions(): Observable<Condition[]> {
     return this.http.get<Condition[]>('/api/v1/conditions');
   }
-  bestiary(): Observable<Creature[]> {
-    return this.http.get<Creature[]>('/api/v1/bestiary');
+
+  characters(campaignId: string, exceptScene: string): Observable<TravelingCharacter[]> {
+    return this.http.get<TravelingCharacter[]>(`/api/v1/campaigns/${campaignId}/characters`, { params: { exceptScene } });
   }
+  bring(sceneId: string, tokenId: string, x: number, y: number): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/tokens/import`, { tokenId, x, y });
+  }
+
+  actions(sceneId: string, tokenId: string): Observable<ActionOptions> {
+    return this.http.get<ActionOptions>(`${this.token(sceneId, tokenId)}/actions`);
+  }
+  attack(sceneId: string, request: AttackRequest): Observable<AttackResponse> {
+    return this.http.post<AttackResponse>(`${this.scene(sceneId)}/attack`, request);
+  }
+  previewSpell(sceneId: string, request: SpellRequest): Observable<SpellPreview> {
+    return this.http.post<SpellPreview>(`${this.scene(sceneId)}/spell/preview`, request);
+  }
+  cast(sceneId: string, request: SpellRequest): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/spell`, request);
+  }
+  turnAction(sceneId: string, tokenId: string, action: TurnAction): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/turn-action`, { action });
+  }
+  deathSave(sceneId: string, tokenId: string, d20: number): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/death-save`, { d20 });
+  }
+  concentrationSave(sceneId: string, tokenId: string, d20: number): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/concentration`, { d20 });
+  }
+  endConcentration(sceneId: string, tokenId: string): Observable<Board> {
+    return this.http.delete<Board>(`${this.token(sceneId, tokenId)}/concentration`);
+  }
+  setSlots(sceneId: string, tokenId: string, level: number, used: number): Observable<Board> {
+    return this.http.put<Board>(`${this.token(sceneId, tokenId)}/slots`, { level, used });
+  }
+
+  spells(): Observable<Spell[]> {
+    return this.http.get<Spell[]>('/api/v1/compendium/spells');
+  }
+  monsters(): Observable<Monster[]> {
+    return this.http.get<Monster[]>('/api/v1/compendium/monsters');
+  }
+  weapons(): Observable<Weapon[]> {
+    return this.http.get<Weapon[]>('/api/v1/compendium/weapons');
+  }
+  book(): Observable<Section[]> {
+    return this.http.get<Section[]>('/api/v1/compendium/book');
+  }
+  classes(): Observable<CharacterClass[]> {
+    return this.http.get<CharacterClass[]>('/api/v1/compendium/classes');
+  }
+
+  ask(campaignId: string, question: string): Observable<OracleAnswer> {
+    return this.http.post<OracleAnswer>(`/api/v1/campaigns/${campaignId}/oracle`, { question });
+  }
+  rulings(campaignId: string): Observable<Ruling[]> {
+    return this.http.get<Ruling[]>(`/api/v1/campaigns/${campaignId}/rulings`);
+  }
+  addRuling(campaignId: string, title: string, ruling: string): Observable<Ruling> {
+    return this.http.post<Ruling>(`/api/v1/campaigns/${campaignId}/rulings`, { title, ruling });
+  }
+  deleteRuling(campaignId: string, id: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/campaigns/${campaignId}/rulings/${id}`);
+  }
+
   upload(file: File): Observable<string> {
     const body = new FormData();
     body.append('file', file);

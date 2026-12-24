@@ -1,6 +1,7 @@
 package com.tebm.v3.scene;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -48,6 +49,21 @@ public class Scene {
     @Column(name = "active_token_id")
     private UUID activeTokenId;
 
+    @Column(name = "fog_enabled", nullable = false)
+    private boolean fogEnabled;
+
+    /** Quadrados de 1,5 m já revelados aos jogadores. */
+    @Convert(converter = CellSet.Column.class)
+    @Column(name = "revealed_cells", nullable = false, columnDefinition = "text")
+    private CellSet revealed = CellSet.EMPTY;
+
+    @Convert(converter = CellSet.Column.class)
+    @Column(name = "difficult_cells", nullable = false, columnDefinition = "text")
+    private CellSet difficult = CellSet.EMPTY;
+
+    @Column(name = "presented_at")
+    private Instant presentedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -66,6 +82,12 @@ public class Scene {
     }
 
     void configure(String name, UUID mapAssetId, Terrain terrain, double widthM, double heightM, boolean gridEnabled) {
+        if (this.name != null) {
+            int before = columns();
+            int after = CellSet.count(widthM);
+            revealed = revealed.resized(before, after, CellSet.count(heightM));
+            difficult = difficult.resized(before, after, CellSet.count(heightM));
+        }
         this.name = name.trim();
         this.mapAssetId = mapAssetId;
         this.terrain = terrain;
@@ -79,6 +101,44 @@ public class Scene {
     public void setTurn(int round, UUID activeTokenId) {
         this.round = round;
         this.activeTokenId = activeTokenId;
+    }
+
+    public int columns() {
+        return CellSet.count(widthM);
+    }
+
+    public int rows() {
+        return CellSet.count(heightM);
+    }
+
+    public boolean isDifficult(int column, int row) {
+        return difficult.contains(row * columns() + column);
+    }
+
+    public boolean isRevealed(int column, int row) {
+        return !fogEnabled || revealed.contains(row * columns() + column);
+    }
+
+    public void setCells(boolean fogEnabled, CellSet revealed, CellSet difficult) {
+        this.fogEnabled = fogEnabled;
+        this.revealed = revealed;
+        this.difficult = difficult;
+    }
+
+    public void present() {
+        presentedAt = Instant.now();
+    }
+
+    public boolean isFogEnabled() {
+        return fogEnabled;
+    }
+
+    public CellSet getRevealed() {
+        return revealed;
+    }
+
+    public CellSet getDifficult() {
+        return difficult;
     }
 
     public boolean inCombat() {

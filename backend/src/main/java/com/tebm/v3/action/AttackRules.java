@@ -1,0 +1,169 @@
+package com.tebm.v3.action;
+
+import com.tebm.v3.action.ActionDtos.AttackPreview;
+import com.tebm.v3.action.ActionDtos.AttackRoll;
+import com.tebm.v3.action.ActionDtos.Cover;
+import com.tebm.v3.action.ActionDtos.RollMode;
+import com.tebm.v3.scene.Scene;
+import com.tebm.v3.token.Attack;
+import com.tebm.v3.token.Condition;
+import com.tebm.v3.token.Stance;
+import com.tebm.v3.token.Token;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static com.tebm.v3.scene.CellSet.SQUARE_M;
+import static com.tebm.v3.token.Condition.AMEDRONTADO;
+import static com.tebm.v3.token.Condition.ATORDOADO;
+import static com.tebm.v3.token.Condition.CAIDO;
+import static com.tebm.v3.token.Condition.CEGO;
+import static com.tebm.v3.token.Condition.ENVENENADO;
+import static com.tebm.v3.token.Condition.IMPEDIDO;
+import static com.tebm.v3.token.Condition.INCONSCIENTE;
+import static com.tebm.v3.token.Condition.INVISIVEL;
+import static com.tebm.v3.token.Condition.PARALISADO;
+import static com.tebm.v3.token.Condition.PETRIFICADO;
+
+/** Jogada de ataque: Livro do Jogador, capítulo 9 (PDF p. 194-196) e Apêndice A. */
+final class AttackRules {
+
+    private static final double EPSILON = 0.001;
+    private static final Pattern DICE = Pattern.compile("(\\d+)d(\\d+)");
+
+    private AttackRules() {
+    }
+
+    /** Distância entre espaços: adjacente = 1,5 m. */
+    static double distance(Scene scene, Token a, Token b) {
+        double half = (a.getSize().spaceM() + b.getSize().spaceM()) / 2;
+        double dx = Math.max(0, Math.abs(a.getX() - b.getX()) - half);
+        double dy = Math.max(0, Math.abs(a.getY() - b.getY()) - half);
+        double gap = scene.isGridEnabled()
+                ? Math.ceil(Math.max(dx, dy) / SQUARE_M - EPSILON) * SQUARE_M
+                : Math.hypot(dx, dy);
+        return Math.round((gap + SQUARE_M) * 10) / 10.0;
+    }
+
+    static AttackPreview preview(Scene scene, Token attacker, Token target, List<Token> all, Attack attack,
+                                 Cover cover, RollMode forced) {
+        double distance = distance(scene, attacker, target);
+        boolean melee = attack.reachM() != null && distance <= attack.reachM() + EPSILON;
+        Double longRange = attack.longRangeM() != null ? attack.longRangeM() : attack.rangeM();
+        boolean ranged = !melee && attack.rangeM() != null;
+
+        String reason = null;
+        String incapacity = incapacity(attacker);
+        if (incapacity != null) {
+            reason = incapacity;
+        } else if (attacker.getId().equals(target.getId())) {
+            reason = "Escolha outro alvo";
+        } else if (target.isDead()) {
+            reason = target.getName() + " já está fora de combate";
+        } else if (!melee && (!ranged || distance > longRange + EPSILON)) {
+            reason = "Fora de alcance";
+        }
+
+        List<String> advantage = new ArrayList<>();
+        List<String> disadvantage = new ArrayList<>();
+        Set<Condition> mine = attacker.getConditions();
+        Set<Condition> theirs = target.getConditions();
+        if (ranged && distance > attack.rangeM() + EPSILON) {
+            disadvantage.add("alcance longo");
+        }
+        if (ranged && all.stream().anyMatch(o -> o.isHostileTo(attacker) && o.getHitPoints() > 0
+                && incapacity(o) == null && !o.getConditions().contains(CEGO)
+                && distance(scene, attacker, o) <= SQUARE_M + EPSILON)) {
+            disadvantage.add("inimigo ao lado");
+        }
+        for (Condition c : List.of(AMEDRONTADO, CAIDO, CEGO, ENVENENADO, IMPEDIDO)) {
+            if (mine.contains(c)) {
+                disadvantage.add("atacante " + c.label().toLowerCase());
+            }
+        }
+        if (mine.contains(INVISIVEL)) {
+            advantage.add("atacante invisível");
+        }
+        for (Condition c : List.of(ATORDOADO, CEGO, IMPEDIDO, INCONSCIENTE, PARALISADO, PETRIFICADO)) {
+            if (theirs.contains(c)) {
+                advantage.add("alvo " + c.label().toLowerCase());
+            }
+        }
+        boolean helpless = target.getHitPoints() == 0;
+        if (helpless && !theirs.contains(INCONSCIENTE)) {
+            advantage.add("alvo inconsciente");
+        }
+        if (theirs.contains(CAIDO)) {
+            (distance <= SQUARE_M + EPSILON ? advantage : disadvantage).add("alvo caído");
+        }
+        if (theirs.contains(INVISIVEL)) {
+            disadvantage.add("alvo invisível");
+        }
+        if (target.getStance() == Stance.ESQUIVANDO && incapacity(target) == null) {
+            disadvantage.add("alvo esquivando");
+        }
+
+        RollMode mode = forced != null ? forced
+                : advantage.isEmpty() == disadvantage.isEmpty() ? RollMode.NORMAL
+                : advantage.isEmpty() ? RollMode.DISADVANTAGE : RollMode.ADVANTAGE;
+        List<String> notes = new ArrayList<>();
+        advantage.forEach(a -> notes.add("Vantagem: " + a));
+        disadvantage.forEach(d -> notes.add("Desvantagem: " + d));
+        if (autoCritical(target, distance)) {
+            notes.add("Acerto é crítico: alvo indefeso a 1,5 m");
+        }
+        return new AttackPreview(attack.name(), distance, rangeText(attack), reason == null, reason, mode, notes,
+                attack.attackBonus(), target.getArmorClass() + cover.bonus(), attack.dice(), attack.damageBonus(),
+                attack.damageType());
+    }
+
+    static AttackRoll roll(AttackPreview preview, Token target, List<Integer> d20) {
+        int natural = switch (preview.mode()) {
+            case NORMAL -> d20.getFirst();
+            case ADVANTAGE -> d20.stream().mapToInt(i -> i).max().orElseThrow();
+            case DISADVANTAGE -> d20.stream().mapToInt(i -> i).min().orElseThrow();
+        };
+        int total = natural + preview.bonus();
+        boolean hit = natural == 20 || (natural != 1 && total >= preview.targetArmorClass());
+        boolean critical = hit && (natural == 20 || autoCritical(target, preview.distanceM()));
+        return new AttackRoll(natural, total, hit, critical, critical ? doubled(preview.dice()) : preview.dice(),
+                preview.damageBonus());
+    }
+
+    /** Acerto crítico joga os dados de dano duas vezes; o modificador soma uma vez só. */
+    static String doubled(String dice) {
+        return dice == null ? null : multiplied(dice, 2);
+    }
+
+    static String multiplied(String dice, int times) {
+        Matcher m = DICE.matcher(dice);
+        return m.replaceAll(r -> Integer.parseInt(r.group(1)) * times + "d" + r.group(2));
+    }
+
+    static String incapacity(Token token) {
+        if (token.getHitPoints() == 0) {
+            return token.getName() + " está com 0 PV";
+        }
+        return token.getConditions().stream().filter(Condition::preventsActions).sorted().findFirst()
+                .map(c -> token.getName() + " está " + c.label().toLowerCase()).orElse(null);
+    }
+
+    private static boolean autoCritical(Token target, double distance) {
+        return distance <= SQUARE_M + EPSILON && (target.getHitPoints() == 0
+                || target.getConditions().contains(PARALISADO) || target.getConditions().contains(INCONSCIENTE));
+    }
+
+    private static String rangeText(Attack a) {
+        String reach = a.reachM() == null ? "" : metres(a.reachM()) + " m";
+        String range = a.rangeM() == null ? "" : metres(a.rangeM())
+                + (a.longRangeM() == null || a.longRangeM().equals(a.rangeM()) ? "" : "/" + metres(a.longRangeM())) + " m";
+        return reach.isEmpty() ? range : range.isEmpty() ? reach : reach + " ou " + range;
+    }
+
+    static String metres(double value) {
+        return (value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value)).replace('.', ',');
+    }
+}

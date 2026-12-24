@@ -85,8 +85,8 @@ export class TableStore {
     }
   }
 
-  nextTurn(): void {
-    this.run((api, scene) => api.nextTurn(scene), (b) => this.selectedId.set(b.scene.activeTokenId));
+  nextTurn(select: (id: string | null) => void): void {
+    this.run((api, scene) => api.nextTurn(scene), (b) => select(b.scene.activeTokenId));
   }
 
   notify(message: string): void {

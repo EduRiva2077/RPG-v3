@@ -22,6 +22,13 @@ export interface SceneRequest {
 export interface Scene extends SceneRequest {
   id: string;
   campaignId: string;
+  fogEnabled: boolean;
+  columns: number;
+  rows: number;
+  /** Quadrados em base64, um bit cada; ver core/cells.ts */
+  revealed: string;
+  difficult: string;
+  presented: boolean;
   round: number;
   activeTokenId: string | null;
 }
@@ -55,11 +62,30 @@ export interface Token extends BoardToken {
   hitPoints: number;
   maxHitPoints: number;
   armorClass: number;
+  baseSpeedM: number;
+  /** Deslocamento do turno, já com a Disparada. */
   speedM: number;
   movementUsedM: number;
   initiative: number | null;
-  abilities: { code: string; score: number; modifier: number }[];
+  abilities: { code: string; score: number; modifier: number; save: number }[];
   notes: string | null;
+  level: number;
+  characterClass: string | null;
+  proficiencyBonus: number;
+  saveBonuses: Record<string, number>;
+  attacks: Attack[];
+  weapons: string[];
+  spells: string[];
+  spellAttackBonus: number;
+  spellSaveDc: number;
+  slots: { level: number; max: number; used: number }[];
+  stance: string | null;
+  dead: boolean;
+  stable: boolean;
+  deathSuccesses: number;
+  deathFailures: number;
+  concentration: string | null;
+  concentrationDc: number | null;
 }
 
 export interface AbilityScores {
@@ -85,6 +111,13 @@ export interface TokenRequest {
   initiative: number | null;
   abilities: AbilityScores;
   notes: string | null;
+  level: number;
+  characterClass: string | null;
+  proficiencyBonus: number | null;
+  saveBonuses: Record<string, number>;
+  attacks: Attack[];
+  weapons: string[];
+  spells: string[];
 }
 
 export interface Board {
@@ -102,6 +135,10 @@ export interface Display {
   widthM: number;
   heightM: number;
   gridEnabled: boolean;
+  fogEnabled: boolean;
+  columns: number;
+  rows: number;
+  revealed: string;
   round: number;
   activeTokenId: string | null;
   tokens: BoardToken[];
@@ -120,17 +157,216 @@ export interface MovePreview {
   speedM: number;
   remainingM: number;
   limited: boolean;
+  path: { x: number; y: number }[];
+  warnings: string[];
 }
 
-export interface Creature {
+/** Ataque já calculado: bônus, alcance e dados de dano. */
+export interface Attack {
+  name: string;
+  reachM: number | null;
+  rangeM: number | null;
+  longRangeM: number | null;
+  attackBonus: number;
+  dice: string | null;
+  damageBonus: number;
+  damageType: string | null;
+}
+
+export type Shape = 'SPHERE' | 'CONE' | 'CUBE' | 'LINE' | 'CYLINDER';
+
+export interface Spell {
+  id: string;
+  name: string;
+  level: number;
+  school: string;
+  ritual: boolean;
+  castingTime: string;
+  range: string;
+  rangeM: number | null;
+  components: string;
+  duration: string;
+  concentration: boolean;
+  classes: string[];
+  shape: Shape | null;
+  sizeM: number | null;
+  saveAbility: string | null;
+  attackRoll: boolean;
+  dice: string | null;
+  healing: boolean;
+  description: string;
+  page: number;
+}
+
+export interface Monster {
+  id: string;
   name: string;
   subtitle: string;
   size: CreatureSize;
-  icon: string;
   armorClass: number;
   hitPoints: number;
   speedM: number;
   abilities: AbilityScores;
+  challenge: string;
+  proficiencyBonus: number;
+  saves: Record<string, number>;
+  attacks: Attack[];
+  details: string;
+  page: number;
+}
+
+export interface Weapon {
+  id: string;
+  name: string;
+  category: string;
+  dice: string;
+  damageType: string;
+  properties: string;
+}
+
+export interface CharacterClass {
+  id: string;
+  label: string;
+  hitDie: number;
+  caster: boolean;
+}
+
+export interface Section {
+  id: string;
+  source: string;
+  chapter: string;
+  title: string;
+  text: string;
+  page: number;
+}
+
+export interface TravelingCharacter {
+  tokenId: string;
+  name: string;
+  subtitle: string | null;
+  kind: TokenKind;
+  sceneName: string;
+}
+
+export type Cover = 'NONE' | 'HALF' | 'THREE_QUARTERS';
+export type RollMode = 'NORMAL' | 'ADVANTAGE' | 'DISADVANTAGE';
+export type TurnAction = 'DASH' | 'DODGE' | 'DISENGAGE' | 'STAND_UP' | 'LONG_REST';
+
+export interface ActionOptions {
+  attacks: Attack[];
+  spells: Spell[];
+}
+
+export interface AttackRequest {
+  attackerId: string;
+  targetId: string;
+  attack: number | null;
+  spellId: string | null;
+  slotLevel: number | null;
+  spendSlot: boolean;
+  cover: Cover;
+  forceMode: RollMode | null;
+  d20?: number[];
+  damageDice?: number | null;
+}
+
+export interface AttackPreview {
+  name: string;
+  distanceM: number;
+  rangeText: string;
+  allowed: boolean;
+  reason: string | null;
+  mode: RollMode;
+  notes: string[];
+  bonus: number;
+  targetArmorClass: number;
+  dice: string | null;
+  damageBonus: number;
+  damageType: string | null;
+}
+
+export interface AttackRoll {
+  d20: number;
+  total: number;
+  hit: boolean;
+  critical: boolean;
+  dice: string | null;
+  damageBonus: number;
+}
+
+export interface AttackResponse {
+  preview: AttackPreview;
+  roll: AttackRoll | null;
+  damage: number | null;
+  board: Board | null;
+}
+
+export interface SpellRequest {
+  casterId: string;
+  spellId: string;
+  slotLevel: number | null;
+  spendSlot: boolean;
+  x: number;
+  y: number;
+  targetIds: string[] | null;
+  saves?: Record<string, number>;
+  dice?: number | null;
+}
+
+/** Área de efeito pronta para desenhar; angle em graus, 0 = direita. */
+export interface Area {
+  shape: Shape;
+  sizeM: number;
+  x: number;
+  y: number;
+  angle: number;
+}
+
+export interface SpellTarget {
+  tokenId: string;
+  name: string;
+  saveBonus: number | null;
+  autoFail: boolean;
+  note: string | null;
+}
+
+export interface SpellPreview {
+  name: string;
+  distanceM: number;
+  allowed: boolean;
+  reason: string | null;
+  area: Area | null;
+  targets: SpellTarget[];
+  saveAbility: string | null;
+  saveDc: number;
+  halfOnSave: boolean;
+  dice: string | null;
+  diceBonus: number;
+  damageType: string | null;
+  healing: boolean;
+  endsConcentration: string | null;
+}
+
+export type CellLayer = 'FOG' | 'DIFFICULT';
+
+export interface Ruling {
+  id: string;
+  title: string;
+  ruling: string;
+}
+
+export interface Passage {
+  source: string;
+  chapter: string;
+  title: string;
+  text: string;
+  page: number;
+}
+
+export interface OracleAnswer {
+  verdict: 'CAMPAIGN_RULE' | 'RULE_FOUND' | 'RELATED' | 'NOT_FOUND';
+  rulings: Ruling[];
+  passages: Passage[];
 }
 
 export const SIZES: { id: CreatureSize; label: string }[] = [
