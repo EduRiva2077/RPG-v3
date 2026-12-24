@@ -1,0 +1,48 @@
+package com.tebm.v3.board;
+
+import com.tebm.v3.chronicle.ChronicleEntry;
+import com.tebm.v3.scene.Scene.Terrain;
+import com.tebm.v3.scene.SceneDtos.SceneResponse;
+import com.tebm.v3.token.CreatureSize;
+import com.tebm.v3.token.Token;
+import com.tebm.v3.token.TokenDtos.ConditionResponse;
+import com.tebm.v3.token.TokenDtos.TokenResponse;
+import com.tebm.v3.token.TokenKind;
+
+import java.util.List;
+import java.util.UUID;
+
+public final class BoardDtos {
+
+    private BoardDtos() {
+    }
+
+    public record ChronicleResponse(Long id, int round, String message) {
+        static ChronicleResponse from(ChronicleEntry e) {
+            return new ChronicleResponse(e.getId(), e.getRound(), e.getMessage());
+        }
+    }
+
+    /** Estado completo da mesa para o Mestre. Todo comando devolve isto. */
+    public record BoardResponse(SceneResponse scene, List<TokenResponse> tokens, List<UUID> turnOrder,
+                                List<ChronicleResponse> chronicle, boolean canUndo) {
+    }
+
+    /** O que os jogadores podem ver na TV: sem tokens ocultos, fichas ou PV exatos dos inimigos. */
+    public record DisplayResponse(String sceneName, UUID mapAssetId, Terrain terrain, double widthM, double heightM,
+                                  boolean gridEnabled, int round, UUID activeTokenId,
+                                  List<DisplayToken> tokens, List<UUID> turnOrder) {
+    }
+
+    public record DisplayToken(UUID id, String name, TokenKind kind, CreatureSize size, double spaceM, String icon,
+                               UUID imageAssetId, double x, double y, boolean defeated,
+                               Integer hitPoints, Integer maxHitPoints, List<ConditionResponse> conditions) {
+        static DisplayToken from(Token t) {
+            TokenResponse r = TokenResponse.from(t);
+            boolean enemy = t.getKind() == TokenKind.ENEMY;
+            return new DisplayToken(r.id(), r.name(), r.kind(), r.size(), r.spaceM(), r.icon(), r.imageAssetId(),
+                    r.x(), r.y(), r.defeated(), enemy ? null : r.hitPoints(), enemy ? null : r.maxHitPoints(),
+                    r.conditions());
+        }
+    }
+}

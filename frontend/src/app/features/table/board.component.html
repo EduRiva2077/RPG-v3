@@ -1,0 +1,73 @@
+<svg [class.interactive]="interactive()" [class.light]="!mapAssetId() && terrain() === 'PARCHMENT'"
+     (wheel)="onWheel($event)" (pointerdown)="onDown($event)" (pointermove)="onMove($event)"
+     (pointerup)="onUp($event)" (pointercancel)="onUp($event)" role="group" aria-label="Tabuleiro">
+  <defs>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path class="grid" d="M60 0H0V60" />
+    </pattern>
+    <radialGradient id="halo">
+      <stop offset="55%" stop-color="#ecc9a2" stop-opacity=".75" />
+      <stop offset="100%" stop-color="#ecc9a2" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="disc" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5" /></clipPath>
+  </defs>
+
+  <g [attr.transform]="transform()">
+    <image [attr.href]="background()" [attr.width]="w()" [attr.height]="h()" preserveAspectRatio="none" />
+    @if (gridEnabled()) {
+      <rect [attr.width]="w()" [attr.height]="h()" fill="url(#grid)" />
+    }
+
+    @for (p of pieces(); track p.t.id) {
+      <g class="token" [attr.data-token]="p.t.id" [attr.data-kind]="p.t.kind"
+         [class.hidden]="p.t.hidden" [class.defeated]="p.t.defeated"
+         [class.selected]="p.t.id === selectedId()" [class.lifted]="p.t.id === drag()?.tokenId"
+         [style.transform]="'translate(' + p.x + 'px,' + p.y + 'px)'"
+         [attr.tabindex]="interactive() ? 0 : null" [attr.role]="interactive() ? 'button' : 'img'"
+         [attr.aria-label]="p.label" (keydown.enter)="selected.emit(p.t.id)">
+        @if (p.t.id === activeId()) {
+          <circle class="halo" [attr.r]="p.r * 1.55" fill="url(#halo)" />
+        }
+        @if (p.t.id === selectedId()) {
+          <circle class="pick" [attr.r]="p.r + 5" />
+        }
+        <circle class="disc" [attr.r]="p.r" />
+        @if (p.image) {
+          <image [attr.href]="p.image" [attr.x]="-p.r" [attr.y]="-p.r" [attr.width]="p.r * 2" [attr.height]="p.r * 2"
+                 preserveAspectRatio="xMidYMid slice" clip-path="url(#disc)" />
+        } @else {
+          <path class="icon" [attr.d]="p.icon" [attr.transform]="p.iconTransform" />
+        }
+        <circle class="wane" [attr.r]="p.r" />
+        <circle class="life" [attr.r]="p.r" [attr.stroke-dasharray]="p.life" transform="rotate(-90)" />
+        @if (p.t.defeated) {
+          <path class="cross" [attr.d]="'M-10-10L10 10M10-10L-10 10'" [attr.transform]="'scale(' + p.r / 18 + ')'" />
+        }
+      </g>
+    }
+
+    <!-- Nomes por cima de todos os tokens e nunca menores que o legível na tela -->
+    @for (p of pieces(); track p.t.id) {
+      <g class="label" aria-hidden="true" [class.faded]="p.t.hidden || p.t.defeated || p.t.id === drag()?.tokenId"
+         [style.transform]="'translate(' + p.x + 'px,' + (p.y + p.r + 3) + 'px) scale(' + labelScale() + ')'">
+        <text class="name" y="12">{{ p.t.name }}</text>
+        @if (p.conditions) { <text class="conditions" y="24">{{ p.conditions }}</text> }
+      </g>
+    }
+
+    @if (ghost(); as g) {
+      <g class="ghost" [class.blocked]="g.blocked">
+        <line [attr.x1]="g.fromX" [attr.y1]="g.fromY" [attr.x2]="g.x" [attr.y2]="g.y" />
+        <circle [attr.cx]="g.x" [attr.cy]="g.y" [attr.r]="g.r" />
+        @if (g.lines.length) {
+          <g [attr.transform]="'translate(' + g.x + ' ' + (g.y - g.r) + ') scale(' + g.labelK + ')'">
+            <rect [attr.x]="-g.labelW / 2" [attr.y]="-g.labelH - 10" [attr.width]="g.labelW" [attr.height]="g.labelH" rx="6" />
+            @for (line of g.lines; track $index) {
+              <text [attr.y]="-g.labelH + 8 + $index * 20" [class.strong]="$first">{{ line }}</text>
+            }
+          </g>
+        }
+      </g>
+    }
+  </g>
+</svg>
