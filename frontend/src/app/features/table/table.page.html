@@ -7,7 +7,7 @@
     [walls]="b.scene.walls" [props]="b.scene.props" [selectedPropId]="prop()?.id ?? null" [editingProps]="prep() === 'scenery'" [placing]="placing()"
     (propPicked)="pickProp($event)" (propMoved)="moveProp($event)" (propPlaced)="placeProp($event)"
     [brush]="brush()" (painted)="paint($event)"
-    [aiming]="actions.aiming()" [area]="actions.area()" [targets]="actions.highlights()"
+    [aiming]="actions.aiming()" [area]="actions.area()" [targets]="actions.highlights()" [cue]="b.cue"
     (aimed)="onAim($event)" (hovered)="actions.hover($event)"
     (selected)="select($event)" (dragging)="store.drag($event)" (dropped)="store.drop($event)" (cancelled)="store.endDrag()" />
 

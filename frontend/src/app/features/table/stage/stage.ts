@@ -5,10 +5,14 @@ import {
   TextureLoader, Vector2, Vector3, WebGLRenderer, ACESFilmicToneMapping, DoubleSide, AdditiveBlending,
 } from 'three';
 import { CellTest } from '../../../core/cells';
-import { Area, BoardToken, Prop, Terrain, TokenKind } from '../../../core/models';
+import { Area, BoardToken, Cue, Prop, Terrain, TokenKind } from '../../../core/models';
+import { Act, place, pose } from './acting';
+import { areaShape } from './area';
+import { Effects, Struck } from './effects';
 import { FIGURE_SIDE, figure } from './figures';
 import { Cells, SQUARE_M, WALL_M, dots, wallGeometry, wallMaterial } from './ground';
 import { scenery } from './scenery';
+import { Timing } from './timing';
 
 export interface Point {
   x: number;
@@ -59,7 +63,10 @@ interface Piece {
   root: Group;
   /** Gira e tomba sem levar a base junto. */
   body: Group;
-  parts: Mesh[];
+  /** Corpo e braço, cada um com sua parte que brilha. */
+  solids: Mesh[];
+  glows: Mesh[];
+  arm: Group | null;
   life: Mesh;
   rings: { active: Mesh; selected: Mesh; target: Mesh };
   picker: Mesh;
@@ -68,6 +75,9 @@ interface Piece {
   facing: number;
   fall: number;
   hurt: number;
+  act: Act | null;
+  /** O golpe ainda não chegou: a queda e o susto esperam por ele. */
+  held: boolean;
 }
 
 /** A mesa em 3D: recebe o estado pronto e desenha. Não conhece regra nem Angular. */
@@ -89,6 +99,8 @@ export class Stage {
   private readonly overlay = new Group();
   private readonly trail = new Group();
   private readonly brushProp = new Group();
+  private readonly edges = [new Plane(new Vector3(1, 0, 0)), new Plane(new Vector3(-1, 0, 0)), new Plane(new Vector3(0, 0, 1)), new Plane(new Vector3(0, 0, -1))];
+  private readonly effects = new Effects(this.edges);
   private readonly propRing: Mesh;
   private trailKey = '';
   private propPickers: { id: string; mesh: InstancedMesh; index: number }[] = [];
@@ -124,6 +136,7 @@ export class Stage {
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -148,12 +161,14 @@ export class Stage {
     this.propRing.visible = false;
     this.pickers.visible = false;
     this.scene.add(new HemisphereLight('#c3cce6', '#6a5548', 1.7), new AmbientLight('#ffffff', 0.25), this.moon, this.moon.target,
-      this.mapGroup, this.wallGroup, this.propGroup, this.overlay, this.trail, this.brushProp, this.propRing, this.pickers);
+      this.mapGroup, this.wallGroup, this.propGroup, this.overlay, this.trail, this.brushProp, this.propRing, this.pickers, this.effects.group);
   }
 
   // ---------- cena
 
   setGround(g: Ground): void {
+    this.edges[1].constant = g.widthM;
+    this.edges[3].constant = g.heightM;
     const fresh = !this.ground || this.ground.widthM !== g.widthM || this.ground.heightM !== g.heightM;
     this.ground = g;
     if (fresh) {
@@ -298,7 +313,7 @@ export class Stage {
       this.pieces.set(t.id, piece);
     }
     for (const p of this.pieces.values()) {
-      if (!p.walk.length) {
+      if (!p.walk.length && !p.act) {
         p.facing = this.toward(p);
       }
     }
@@ -313,7 +328,9 @@ export class Stage {
     const base = new Mesh(new CylinderGeometry(r, r * 1.05, 0.09, 40), BASE);
     base.position.y = 0.045;
     base.receiveShadow = base.castShadow = true;
-    const parts: Mesh[] = [];
+    const solids: Mesh[] = [];
+    const glows: Mesh[] = [];
+    let arm: Group | null = null;
     let height = 1.6 * scale;
     if (t.imageAssetId) {
       // Retrato enviado: vira um cartão em pé, sempre de frente para a câmera.
@@ -338,16 +355,26 @@ export class Stage {
       height = 1.45 * scale;
     } else {
       const model = figure(t.icon, t.kind, t.name);
-      const solid = new Mesh(model.solid, this.figureMaterials.solid);
-      solid.castShadow = solid.receiveShadow = true;
-      parts.push(solid);
-      body.add(solid);
-      if (model.glow) {
-        const eyes = new Mesh(model.glow, this.glow);
-        parts.push(eyes);
-        body.add(eyes);
+      const join = (to: Group, solid: BufferGeometry, glow: BufferGeometry | null) => {
+        const mesh = new Mesh(solid, this.figureMaterials.solid);
+        mesh.castShadow = mesh.receiveShadow = true;
+        solids.push(mesh);
+        to.add(mesh);
+        if (glow) {
+          glows.push(new Mesh(glow, this.glow));
+          to.add(glows.at(-1)!);
+        }
+      };
+      join(body, model.solid, model.glow);
+      if (model.arm) {
+        arm = new Group();
+        arm.position.set(...model.arm.at);
+        arm.userData['y'] = model.arm.at[1];
+        join(arm, model.arm.solid, model.arm.glow);
+        body.add(arm);
       }
     }
+    body.rotation.order = 'YXZ';
     body.scale.setScalar(scale);
     body.position.y = 0.09;
     const wane = flat(new RingGeometry(r * 0.84, r, 48), '#40323a', 1);
@@ -360,7 +387,7 @@ export class Stage {
     picker.userData['id'] = t.id;
     this.pickers.add(picker);
     this.scene.add(root);
-    return { token: t, look, root, body, parts, life, rings, picker, height, walk: [], facing: 0, fall: t.defeated ? 1 : 0, hurt: 0 };
+    return { token: t, look, root, body, solids, glows, arm, life, rings, picker, height, walk: [], facing: 0, fall: t.defeated ? 1 : 0, hurt: 0, act: null, held: false };
   }
 
   private update(p: Piece, t: BoardToken, marks: Marks, isNew: boolean): void {
@@ -374,7 +401,7 @@ export class Stage {
     }
     p.picker.position.set(t.x, p.height / 2, t.y);
     p.picker.updateMatrixWorld();
-    if (!isNew && t.hitPoints !== null && before.hitPoints !== null && t.hitPoints < before.hitPoints && !this.calm) {
+    if (!isNew && t.hitPoints !== null && before.hitPoints !== null && t.hitPoints < before.hitPoints && !this.calm && !p.held) {
       p.hurt = 1;
     }
     const share = t.maxHitPoints ? (t.hitPoints ?? 0) / t.maxHitPoints : 1;
@@ -394,15 +421,73 @@ export class Stage {
   private dress(p: Piece, dragged: boolean): void {
     const m = this.figureMaterials;
     const faint = dragged || !!p.token.hidden;
-    const [solid, eyes] = p.parts;
-    if (solid) {
-      solid.material = p.hurt > 0 ? m.hurt : faint ? m.faint : p.token.defeated ? m.fallen : m.solid;
+    const down = p.token.defeated && !p.held;
+    for (const solid of p.solids) {
+      solid.material = p.hurt > 0 ? m.hurt : faint ? m.faint : down ? m.fallen : m.solid;
       solid.castShadow = !faint;
     }
-    if (eyes) {
+    for (const eyes of p.glows) {
       eyes.material = faint ? this.faintGlow : this.glow;
-      eyes.visible = !p.token.defeated;
+      eyes.visible = !down;
     }
+  }
+
+  // ---------- golpes e magias
+
+  /** Encena o que acabou de acontecer. Vem antes de setTokens, para as consequências esperarem o impacto. */
+  play(cue: Cue, when: Timing): void {
+    if (this.calm) {
+      return;
+    }
+    const now = performance.now() / 1000;
+    const actor = cue.actorId ? this.pieces.get(cue.actorId) : undefined;
+    const from = actor ? new Vector3(actor.token.x, 0, actor.token.y) : null;
+    const struck: Struck[] = [];
+    this.effects.at(now);
+    for (const t of cue.targets) {
+      const p = this.pieces.get(t.tokenId);
+      if (!p) {
+        continue;
+      }
+      struck.push({ at: new Vector3(p.token.x, p.token.defeated ? 0.4 : p.height * 0.6, p.token.y), radius: p.token.spaceM / 2, outcome: t.outcome });
+      const hurts = t.outcome === 'HIT' || t.outcome === 'CRITICAL';
+      p.held = true;
+      this.effects.after(when.impact, () => {
+        p.held = false;
+        p.hurt = hurts ? 1 : p.hurt;
+        this.dress(p, false);
+      });
+      if (t.outcome === 'MISS' && from && p !== actor && !p.token.defeated) {
+        const way = new Vector3(from.z - p.token.y, 0, p.token.x - from.x).normalize();
+        p.act = { kind: 'DODGE', start: now, impact: when.impact, length: when.impact + 0.5, way, reach: 0.34 * (p.token.spaceM / 1.5) };
+      }
+    }
+    let hand: Vector3 | null = null;
+    if (actor && from) {
+      const first = cue.targets.map((t) => this.pieces.get(t.tokenId)).find((p) => p && p !== actor);
+      const a = cue.area;
+      const turn = a ? (a.angle * Math.PI) / 180 : 0;
+      const centred = a && Math.hypot(a.x - from.x, a.y - from.z) < 0.2;
+      const goal = a && (a.shape === 'CONE' || a.shape === 'LINE') ? new Vector3(a.x + Math.cos(turn), 0, a.y + Math.sin(turn))
+        : a && !centred ? new Vector3(a.x, 0, a.y) : first ? new Vector3(first.token.x, 0, first.token.y) : null;
+      const way = goal ? goal.sub(from) : new Vector3(Math.sin(actor.facing), 0, Math.cos(actor.facing));
+      const gap = way.length();
+      way.normalize();
+      if (goal) {
+        actor.facing = Math.atan2(way.x, way.z);
+      }
+      const scale = actor.token.spaceM / 1.5;
+      const room = first ? gap - (actor.token.spaceM + first.token.spaceM) / 2 + 0.45 : 0.45;
+      actor.act = {
+        kind: cue.kind, start: now, impact: cue.kind === 'MELEE' ? when.impact : when.release,
+        length: (cue.kind === 'MELEE' ? when.impact : when.release) + 0.55, way, reach: clamp(room, 0.3, 1.1 * scale),
+      };
+      const staff = actor.token.icon === 'staff' || actor.token.icon === 'moon';
+      const side = new Vector3(-way.z, 0, way.x).multiplyScalar((actor.token.imageAssetId ? 0 : cue.kind === 'RANGED' ? -0.25 : 0.32) * scale);
+      hand = from.clone().add(side).addScaledVector(way, 0.4 * scale).setY((cue.kind === 'RANGED' ? 1.05 : staff ? 1.86 : 1.4) * scale);
+    }
+    this.effects.play(cue, from, hand, struck, when);
+    this.redraw(true);
   }
 
   /** O caminho mostrado no arrasto, quando termina onde o token foi parar; senão, linha reta. */
@@ -434,26 +519,12 @@ export class Stage {
   setArea(a: Area | null): void {
     empty(this.overlay, true);
     if (a) {
-      const s = a.sizeM;
-      const volume: BufferGeometry = {
-        SPHERE: () => new SphereGeometry(s, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-        CYLINDER: () => new CylinderGeometry(s, s, 4, 48, 1, true).translate(0, 2, 0),
-        CUBE: () => new BoxGeometry(s, s, s).translate(0, s / 2, 0),
-        CONE: () => new ConeGeometry(s / 2, s, 40, 1, true).rotateZ(Math.PI / 2).translate(s / 2, 0, 0),
-        LINE: () => new BoxGeometry(s, 1.4, 1.5).translate(s / 2, 0.7, 0),
-      }[a.shape]();
-      const footprint: BufferGeometry = {
-        SPHERE: () => new CircleGeometry(s, 64).rotateX(-Math.PI / 2),
-        CYLINDER: () => new CircleGeometry(s, 64).rotateX(-Math.PI / 2),
-        CUBE: () => new PlaneGeometry(s, s).rotateX(-Math.PI / 2),
-        CONE: () => triangle(s),
-        LINE: () => new PlaneGeometry(s, 1.5).rotateX(-Math.PI / 2).translate(s / 2, 0, 0),
-      }[a.shape]();
+      const { volume, footprint } = areaShape(a);
       const group = new Group();
       const paint = (opacity: number, extra = {}) =>
         new MeshBasicMaterial({ color: '#ff8a3c', transparent: true, opacity, depthWrite: false, side: DoubleSide, ...extra });
-      const shell = new Mesh(volume, paint(0.13, { blending: AdditiveBlending }));
-      const print = new Mesh(footprint, paint(0.36));
+      const shell = new Mesh(volume(), paint(0.13, { blending: AdditiveBlending }));
+      const print = new Mesh(footprint(), paint(0.36));
       print.position.y = 0.035;
       group.add(print, shell);
       group.position.set(a.x, 0, a.y);
@@ -485,12 +556,17 @@ export class Stage {
       const spot = new Mesh(new CircleGeometry(r, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: TONE[t.tone], transparent: true, opacity: 0.35, depthWrite: false }));
       spot.position.set(t.x, 0.03, t.y);
       this.trail.add(steps, spot);
-      if (piece.parts[0]) {
-        const ghost = new Mesh(piece.parts[0].geometry, this.figureMaterials.faint);
+      if (piece.solids.length) {
+        const ghost = new Group();
+        for (const solid of piece.solids) {
+          const mesh = new Mesh(solid.geometry, this.figureMaterials.faint);
+          mesh.position.copy(solid.parent === piece.arm && piece.arm ? piece.arm.position : solid.position);
+          mesh.userData['shared'] = true;
+          ghost.add(mesh);
+        }
         ghost.position.set(t.x, 0.09, t.y);
         ghost.scale.copy(piece.body.scale);
         ghost.rotation.y = Math.atan2(t.x - piece.token.x, t.y - piece.token.y);
-        ghost.userData['shared'] = true;
         this.trail.add(ghost);
       }
     }
@@ -648,7 +724,7 @@ export class Stage {
     const r = p.token.spaceM / 2;
     return {
       base: this.project(at), front: this.project(new Vector3(at.x + Math.sin(this.azimuth) * r, 0, at.z + Math.cos(this.azimuth) * r)),
-      top: this.project(new Vector3(at.x, p.token.defeated ? 0.6 : p.height + 0.2, at.z)),
+      top: this.project(new Vector3(at.x, p.token.defeated && !p.held ? 0.6 : p.height + 0.2, at.z)),
     };
   }
 
@@ -694,7 +770,7 @@ export class Stage {
   }
 
   private animate(dt: number, time: number): boolean {
-    let busy = false;
+    let busy = this.effects.update(time, dt);
     for (const p of this.pieces.values()) {
       const next = p.walk[0];
       if (next) {
@@ -710,7 +786,7 @@ export class Stage {
           p.root.position.lerp(next, step / gap);
         }
         p.body.position.y = 0.09 + (p.walk.length ? Math.abs(Math.sin(time * 13)) * 0.09 : 0);
-        if (!p.walk.length) {
+        if (!p.walk.length && !p.act) {
           p.facing = this.toward(p);
         }
         busy = true;
@@ -724,21 +800,29 @@ export class Stage {
           busy ||= !this.calm;
         }
       }
-      const fall = p.token.defeated ? 1 : 0;
+      const fall = p.token.defeated && !p.held ? 1 : 0;
       if (p.fall !== fall || p.body.userData['fall'] !== fall) {
         p.fall = this.calm ? fall : clamp(p.fall + Math.sign(fall - p.fall) * dt * 2.6, 0, 1);
-        const eased = p.fall * p.fall;
-        p.body.rotation.order = 'YXZ';
-        p.body.rotation.x = -eased * 1.45;
-        p.body.position.y = 0.09 + eased * 0.14;
+        p.body.position.y = 0.09 + p.fall * p.fall * 0.14;
         p.body.userData['fall'] = p.fall;
         busy = true;
       }
+      p.body.rotation.x = -p.fall * p.fall * 1.45;
+      p.body.position.x = p.body.position.z = 0;
       if (p.hurt > 0) {
         p.hurt = Math.max(0, p.hurt - dt * 2.6);
         p.body.position.x = Math.sin(p.hurt * 38) * 0.09 * p.hurt;
         if (!p.hurt) {
           this.dress(p, false);
+        }
+        busy = true;
+      }
+      if (p.act) {
+        const t = Math.max(0, time - p.act.start);
+        place(pose(p.act, t), p.body, p.arm, p.act.way);
+        if (t >= p.act.length) {
+          p.act = null;
+          p.facing = this.toward(p);
         }
         busy = true;
       }
@@ -775,6 +859,7 @@ export class Stage {
     this.closed = true;
     cancelAnimationFrame(this.frame);
     clearTimeout(this.timer);
+    this.effects.dispose();
     this.cells.dispose();
     this.renderer.dispose();
   }
@@ -791,10 +876,6 @@ function ringMesh(inner: number, outer: number, color: string, opacity: number):
   m.position.y = 0.03;
   m.visible = false;
   return m;
-}
-
-function triangle(s: number): BufferGeometry {
-  return new BufferGeometry().setFromPoints([new Vector3(0, 0, 0), new Vector3(s, 0, s / 2), new Vector3(s, 0, -s / 2)]);
 }
 
 function placement(p: Omit<Prop, 'id'>): Matrix4 {

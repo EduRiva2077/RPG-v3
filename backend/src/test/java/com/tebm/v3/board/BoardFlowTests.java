@@ -360,6 +360,27 @@ class BoardFlowTests {
         return call(HttpMethod.POST, campaign + "/oracle", 200, "{\"question\":\"" + question + "\"}");
     }
 
+    @Test
+    void theLastBlowIsStagedWithoutBetrayingHiddenTokens() throws Exception {
+        String hero = post("/tokens", 201, "{\"sheet\":%s,\"x\":3.75,\"y\":3.75}".formatted(fighter())).at("/tokens/0/id").asText();
+        String orc = addToken("Orc", "ENEMY", "MEDIUM", 5.25, 3.75);
+        assertThat(call(HttpMethod.GET, scene, 200, "").get("cue").isNull()).isTrue();
+
+        JsonNode cue = attack(hero, orc, 0, ",\"d20\":[20],\"damageDice\":3").at("/board/cue");
+        assertThat(cue.get("kind").asText()).isEqualTo("MELEE");
+        assertThat(cue.get("actorId").asText()).isEqualTo(hero);
+        assertThat(cue.at("/targets/0/outcome").asText()).isEqualTo("CRITICAL");
+        assertThat(call(HttpMethod.GET, scene + "/display", 200, "").at("/cue/id")).isEqualTo(cue.get("id"));
+
+        assertThat(attack(hero, orc, 0, ",\"d20\":[1]").at("/board/cue/targets/0/outcome").asText()).isEqualTo("MISS");
+        call(HttpMethod.PUT, scene + "/fog", 200, "{\"enabled\":true}");
+        JsonNode shown = call(HttpMethod.GET, scene + "/display", 200, "").get("cue");
+        assertThat(shown.get("targets")).isEmpty();
+        assertThat(shown.toString()).doesNotContain(orc);
+
+        assertThat(post("/undo", 200, "").get("cue").isNull()).isTrue();
+    }
+
     private JsonNode attack(String attacker, String target, int index, String extra) throws Exception {
         return post("/attack", 200, "{\"attackerId\":\"%s\",\"targetId\":\"%s\",\"attack\":%d,\"cover\":\"NONE\"%s}"
                 .formatted(attacker, target, index, extra));

@@ -2,6 +2,7 @@ package com.tebm.v3.board;
 
 import com.tebm.v3.scene.Prop;
 import com.tebm.v3.chronicle.ChronicleEntry;
+import com.tebm.v3.cue.Cue;
 import com.tebm.v3.scene.Scene.Terrain;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
 import com.tebm.v3.token.CreatureSize;
@@ -26,13 +27,13 @@ public final class BoardDtos {
 
     /** Estado completo da mesa para o Mestre. Todo comando devolve isto. */
     public record BoardResponse(SceneResponse scene, List<TokenResponse> tokens, List<UUID> turnOrder,
-                                List<ChronicleResponse> chronicle, boolean canUndo) {
+                                List<ChronicleResponse> chronicle, boolean canUndo, Cue cue) {
     }
 
     /** O que os jogadores podem ver na TV: sem tokens ocultos, fichas ou PV exatos dos inimigos. */
     public record DisplayResponse(String sceneName, UUID mapAssetId, Terrain terrain, double widthM, double heightM,
                                   boolean gridEnabled, boolean fogEnabled, int columns, int rows, String revealed, String walls, List<Prop> props, int round, UUID activeTokenId,
-                                  List<DisplayToken> tokens, List<UUID> turnOrder) {
+                                  List<DisplayToken> tokens, List<UUID> turnOrder, Cue cue) {
     }
 
     public record DisplayToken(UUID id, String name, TokenKind kind, CreatureSize size, double spaceM, String icon,

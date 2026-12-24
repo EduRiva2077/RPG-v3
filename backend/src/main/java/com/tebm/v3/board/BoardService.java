@@ -1,5 +1,6 @@
 package com.tebm.v3.board;
 
+import com.tebm.v3.action.ActionDtos.Area;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardDtos.ChronicleResponse;
 import com.tebm.v3.board.BoardDtos.DisplayResponse;
@@ -7,6 +8,9 @@ import com.tebm.v3.board.BoardDtos.DisplayToken;
 import com.tebm.v3.chronicle.ChronicleEntry;
 import com.tebm.v3.chronicle.ChronicleService;
 import com.tebm.v3.combat.TurnOrder;
+import com.tebm.v3.compendium.Spell;
+import com.tebm.v3.cue.Cue;
+import com.tebm.v3.cue.Cues;
 import com.tebm.v3.scene.CellSet;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
@@ -19,7 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Só leitura: monta a visão da mesa a partir dos domínios. */
 @Service
@@ -29,8 +35,10 @@ public class BoardService {
     private final SceneRepository scenes;
     private final TokenRepository tokens;
     private final ChronicleService chronicle;
+    private final Cues cues;
 
-    public BoardService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle) {
+    public BoardService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Cues cues) {
+        this.cues = cues;
         this.scenes = scenes;
         this.tokens = tokens;
         this.chronicle = chronicle;
@@ -45,7 +53,7 @@ public class BoardService {
                 all.stream().map(TokenResponse::from).toList(),
                 TurnOrder.of(all).stream().map(Token::getId).toList(),
                 entries.stream().map(ChronicleResponse::from).toList(),
-                !entries.isEmpty() && entries.getFirst().isUndoable());
+                !entries.isEmpty() && entries.getFirst().isUndoable(), cues.current(sceneId));
     }
 
     /** A cena que o Mestre escolheu mostrar; null antes da primeira. */
@@ -66,7 +74,31 @@ public class BoardService {
                 s.isGridEnabled(), s.isFogEnabled(), s.columns(), s.rows(), s.getRevealed().encode(),
                 s.visibleWalls().encode(), s.visibleProps(), s.getRound(), active,
                 visible.stream().map(DisplayToken::from).toList(),
-                TurnOrder.of(visible).stream().map(Token::getId).toList());
+                TurnOrder.of(visible).stream().map(Token::getId).toList(), visible(s, visible));
+    }
+
+    /** A encenação sem o que entregaria um token oculto: nem quem agiu, nem os alvos, nem a área que sai dele. */
+    private Cue visible(Scene s, List<Token> visible) {
+        Cue cue = cues.current(s.getId());
+        if (cue == null) {
+            return null;
+        }
+        Set<UUID> known = visible.stream().map(Token::getId).collect(Collectors.toSet());
+        boolean seen = known.contains(cue.actorId());
+        List<Cue.Target> targets = cue.targets().stream().filter(t -> known.contains(t.tokenId())).toList();
+        Area area = cue.area();
+        if (area != null && ((!seen && leavesActor(s, cue)) || !s.isRevealed(square(area.x()), square(area.y())))) {
+            area = null;
+        }
+        return !seen && targets.isEmpty() && area == null ? null
+                : new Cue(cue.id(), cue.kind(), seen ? cue.actorId() : null, cue.damageType(), cue.healing(), area, targets);
+    }
+
+    private boolean leavesActor(Scene s, Cue cue) {
+        Area a = cue.area();
+        return a.shape() == Spell.Shape.CONE || a.shape() == Spell.Shape.LINE
+                || tokens.findById(cue.actorId()).filter(t -> t.getSceneId().equals(s.getId()))
+                .map(t -> Math.hypot(t.getX() - a.x(), t.getY() - a.y()) <= t.getSize().spaceM()).orElse(true);
     }
 
     /** O grupo sabe onde está; os outros só aparecem com algum quadrado revelado. */

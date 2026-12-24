@@ -57,6 +57,11 @@ sombras caem automaticamente.
 As miniaturas e objetos são montados por código em `frontend/src/app/features/table/stage/`, sem modelos de terceiros.
 O brasão escolhe a miniatura (espada, machado, arco, cajado, lua, fera, esqueleto…) e um retrato enviado vira um cartão em pé.
 
+Ataques, magias e poderes são encenados na mesa e na tela dos jogadores: investida e golpe, flecha, esquiva quando
+erra, projéteis, raios, explosões na área exata da magia e cura, com cores pelo tipo de dano. O dano e a queda só
+aparecem quando o golpe chega. Quem ataca oculto ou na névoa não é revelado aos jogadores, e quem usa "reduzir
+movimento" no sistema vê só o resultado.
+
 ### Notebook com monitor ultrawide
 
 1. Deixe o monitor em **estender** (não duplicar).

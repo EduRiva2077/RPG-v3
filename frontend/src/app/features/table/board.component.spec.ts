@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BoardToken, MovePreview } from '../../core/models';
+import { BoardToken, Cue, MovePreview } from '../../core/models';
 import { BoardView } from '../../core/view';
 import { BoardComponent, TokenDrag } from './board.component';
 
@@ -161,5 +161,42 @@ describe('BoardComponent em 3D', () => {
     expect(drops.length).toBe(1);
     expect(drops[0].x).toBeGreaterThan(6);
     expect(drops[0].y).toBeCloseTo(3.75, 1);
+  });
+
+  it('encena o golpe uma vez e só mostra o dano quando ele chega', async () => {
+    TestBed.inject(BoardView).solid.set(true);
+    const fixture = TestBed.createComponent(BoardComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:480px';
+    const archer: BoardToken = { ...hero, id: 'archer', name: 'Orc', kind: 'ENEMY', icon: 'bow', x: 15.75 };
+    for (const [name, value] of Object.entries({ widthM: 30, heightM: 21, terrain: 'STONE', tokens: [hero, archer] })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    for (let i = 0; i < 100 && fixture.componentInstance.solid() && !fixture.componentInstance['stage'](); i++) {
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const stage = fixture.componentInstance['stage']();
+    if (!stage) {
+      pending('Este navegador não tem WebGL.');
+    }
+    fixture.detectChanges();
+    const play = spyOn(stage!, 'play').and.callThrough();
+    const shot: Cue = {
+      id: 'um', kind: 'RANGED', actorId: 'archer', damageType: 'perfurante', healing: false, area: null, targets: [{ tokenId: 'hero', outcome: 'HIT' }],
+    };
+    fixture.componentRef.setInput('cue', shot);
+    fixture.componentRef.setInput('tokens', [{ ...hero, hitPoints: 6 }, archer]);
+    fixture.detectChanges();
+    // A tela dos jogadores recebe o mesmo sinal a cada consulta.
+    fixture.componentRef.setInput('cue', { ...shot });
+    fixture.detectChanges();
+    expect(play).toHaveBeenCalledTimes(1);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      expect(host.querySelector('.float')).toBeNull();
+    }
+    await new Promise((r) => setTimeout(r, 1100));
+    fixture.detectChanges();
+    expect(host.querySelector('.float')?.textContent).toContain('8');
   });
 });

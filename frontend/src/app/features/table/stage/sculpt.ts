@@ -15,12 +15,15 @@ export interface Place {
 export interface Model {
   solid: BufferGeometry;
   glow: BufferGeometry | null;
+  /** O braço da arma, que gira em torno do ombro. */
+  arm?: { solid: BufferGeometry; glow: BufferGeometry | null; at: Triple };
 }
 
 /** Monta um modelo com formas simples coloridas por vértice, para cada peça custar uma chamada de desenho. */
 export class Sculpt {
   private readonly solid: BufferGeometry[] = [];
   private readonly glow: BufferGeometry[] = [];
+  private limbs?: { sculpt: Sculpt; at: Triple };
 
   add(shape: BufferGeometry, color: string, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 }: Place = {}, glow = false): this {
     const g = shape.index ? shape.toNonIndexed() : shape;
@@ -69,8 +72,22 @@ export class Sculpt {
     return this.add(new DodecahedronGeometry(r, 0), color, place);
   }
 
+  /** Peças que se mexem juntas, nas mesmas coordenadas do corpo; at é o ombro. */
+  arm(at: Triple, build: (s: Sculpt) => void): this {
+    this.limbs = { sculpt: new Sculpt(), at };
+    build(this.limbs.sculpt);
+    return this;
+  }
+
   done(): Model {
-    return { solid: mergeGeometries(this.solid)!, glow: this.glow.length ? mergeGeometries(this.glow) : null };
+    const model: Model = { solid: mergeGeometries(this.solid)!, glow: this.glow.length ? mergeGeometries(this.glow) : null };
+    if (this.limbs) {
+      const { sculpt, at } = this.limbs;
+      const { solid, glow } = sculpt.done();
+      const [x, y, z] = at;
+      model.arm = { solid: solid.translate(-x, -y, -z), glow: glow?.translate(-x, -y, -z) ?? null, at };
+    }
+    return model;
   }
 }
 
