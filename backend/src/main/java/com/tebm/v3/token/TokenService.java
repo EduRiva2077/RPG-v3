@@ -3,16 +3,20 @@ package com.tebm.v3.token;
 import com.tebm.v3.asset.AssetService;
 import com.tebm.v3.chronicle.ChronicleService;
 import com.tebm.v3.combat.CombatService;
+import com.tebm.v3.common.NotFoundException;
 import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.movement.MovementRules;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
+import com.tebm.v3.token.TokenDtos.CharacterResponse;
 import com.tebm.v3.token.TokenDtos.CreateTokenRequest;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -39,12 +43,7 @@ public class TokenService {
     public UUID create(UUID sceneId, CreateTokenRequest request) {
         Scene scene = scenes.require(sceneId);
         assets.requireExists(request.sheet().imageAssetId());
-        List<Token> others = tokens.findBySceneIdOrderByCreatedAt(sceneId);
-        Token token = Token.create(sceneId, request.sheet());
-        MovementRules.Point spot = MovementRules.nearestFreeSpot(scene, token, others, request.x(), request.y())
-                .orElseThrow(() -> new RuleViolationException("Não há espaço livre no mapa para este token."));
-        token.moveTo(spot.x(), spot.y());
-        return tokens.save(token).getId();
+        return place(scene, Token.create(sceneId, request.sheet()), request.x(), request.y());
     }
 
     @Transactional
@@ -66,16 +65,58 @@ public class TokenService {
     public void changeHitPoints(UUID sceneId, UUID tokenId, int delta) {
         Scene scene = scenes.require(sceneId);
         Token token = tokens.require(sceneId, tokenId);
-        int before = token.getHitPoints();
-        int after = Math.max(0, Math.min(token.getMaxHitPoints(), before + delta));
-        if (after == before) {
+        if (delta == 0 || (delta > 0 && token.getHitPoints() == token.getMaxHitPoints())) {
             return;
         }
-        String message = after < before
-                ? token.getName() + " sofreu " + -delta + " de dano" + (after == 0 ? " e caiu." : ".")
-                : token.getName() + " recuperou " + (after - before) + " PV.";
-        chronicle.record(scene, token, message);
-        token.setHitPoints(after);
+        chronicle.record(scene, delta < 0
+                ? damageMessage(token, -delta, false)
+                : token.getName() + " recuperou " + Math.min(delta, token.getMaxHitPoints() - token.getHitPoints()) + " PV.",
+                token);
+        if (delta < 0) {
+            token.damage(-delta, false);
+        } else {
+            token.heal(delta);
+        }
+    }
+
+    /** Texto do dano antes de aplicá-lo. */
+    public static String damageMessage(Token token, int amount, boolean critical) {
+        String message = token.getName() + " sofreu " + amount + " de dano";
+        if (token.getHitPoints() == 0) {
+            return message + (critical ? " crítico" : "") + " caído.";
+        }
+        return message + (amount >= token.getHitPoints() ? " e caiu." : ".");
+    }
+
+    @Transactional(readOnly = true)
+    public List<CharacterResponse> characters(UUID campaignId, UUID exceptScene) {
+        Set<String> here = tokens.findBySceneIdOrderByCreatedAt(exceptScene).stream()
+                .map(Token::getName).collect(Collectors.toSet());
+        Map<String, CharacterResponse> latest = new LinkedHashMap<>();
+        for (Scene scene : scenes.findByCampaignIdOrderByCreatedAt(campaignId)) {
+            tokens.findBySceneIdOrderByCreatedAt(scene.getId()).stream()
+                    .filter(t -> t.getKind() != TokenKind.ENEMY && !here.contains(t.getName()))
+                    .forEach(t -> latest.put(t.getName(), new CharacterResponse(
+                            t.getId(), t.getName(), t.getSubtitle(), t.getKind(), scene.getName())));
+        }
+        return List.copyOf(latest.values());
+    }
+
+    @Transactional
+    public void bring(UUID sceneId, UUID tokenId, double x, double y) {
+        Scene scene = scenes.require(sceneId);
+        Token original = tokens.findById(tokenId)
+                .filter(t -> scenes.require(t.getSceneId()).getCampaignId().equals(scene.getCampaignId()))
+                .orElseThrow(() -> new NotFoundException("Personagem não encontrado nesta campanha."));
+        place(scene, original.copyTo(sceneId), x, y);
+    }
+
+    private UUID place(Scene scene, Token token, double x, double y) {
+        List<Token> others = tokens.findBySceneIdOrderByCreatedAt(scene.getId());
+        MovementRules.Point spot = MovementRules.nearestFreeSpot(scene, token, others, x, y)
+                .orElseThrow(() -> new RuleViolationException("Não há espaço livre no mapa para este token."));
+        token.moveTo(spot.x(), spot.y());
+        return tokens.save(token).getId();
     }
 
     @Transactional
@@ -91,8 +132,11 @@ public class TokenService {
                 + (added.isEmpty() ? "" : " recebeu " + added)
                 + (added.isEmpty() || removed.isEmpty() ? "" : " e")
                 + (removed.isEmpty() ? "" : " não está mais " + removed) + ".";
-        chronicle.record(scene, token, message);
+        chronicle.record(scene, message, token);
         token.setConditions(conditions);
+        if (conditions.stream().anyMatch(Condition::preventsActions)) {
+            token.stopConcentrating();
+        }
     }
 
     private static String labels(Set<Condition> from, Set<Condition> except) {

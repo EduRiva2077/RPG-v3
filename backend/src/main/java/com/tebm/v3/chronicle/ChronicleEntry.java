@@ -1,11 +1,10 @@
 package com.tebm.v3.chronicle;
 
-import com.tebm.v3.scene.Scene;
-import com.tebm.v3.token.Condition;
-import com.tebm.v3.token.ConditionSetConverter;
-import com.tebm.v3.token.Token;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.tebm.v3.common.JsonColumn;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,7 +12,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 
 /** Uma linha da Crônica, com o estado anterior necessário para desfazê-la. */
@@ -31,7 +29,7 @@ public class ChronicleEntry {
     @Column(name = "round_number", nullable = false)
     private int round;
 
-    @Column(nullable = false, length = 300)
+    @Column(nullable = false, length = 600)
     private String message;
 
     @Column(nullable = false)
@@ -40,62 +38,20 @@ public class ChronicleEntry {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "prev_round", nullable = false)
-    private int prevRound;
-
-    @Column(name = "prev_active_token_id")
-    private UUID prevActiveTokenId;
-
-    @Column(name = "token_id")
-    private UUID tokenId;
-
-    @Column(name = "prev_x")
-    private Double prevX;
-
-    @Column(name = "prev_y")
-    private Double prevY;
-
-    @Column(name = "prev_movement_used_m")
-    private Double prevMovementUsedM;
-
-    @Column(name = "prev_hit_points")
-    private Integer prevHitPoints;
-
-    @Convert(converter = ConditionSetConverter.class)
-    @Column(name = "prev_conditions", length = 400)
-    private Set<Condition> prevConditions;
+    @Convert(converter = PreviousStateColumn.class)
+    @Column(name = "previous_state", nullable = false, columnDefinition = "text")
+    private PreviousState previous;
 
     protected ChronicleEntry() {
     }
 
-    static ChronicleEntry before(Scene scene, Token token, int round, String message) {
-        ChronicleEntry e = new ChronicleEntry();
-        e.sceneId = scene.getId();
-        e.round = round;
-        e.message = message;
-        e.undoable = true;
-        e.createdAt = Instant.now();
-        e.prevRound = scene.getRound();
-        e.prevActiveTokenId = scene.getActiveTokenId();
-        if (token != null) {
-            e.tokenId = token.getId();
-            e.prevX = token.getX();
-            e.prevY = token.getY();
-            e.prevMovementUsedM = token.getMovementUsedM();
-            e.prevHitPoints = token.getHitPoints();
-            e.prevConditions = token.getConditions();
-        }
-        return e;
-    }
-
-    void restore(Scene scene, Token token) {
-        scene.setTurn(prevRound, prevActiveTokenId);
-        if (token != null) {
-            token.moveTo(prevX, prevY);
-            token.setMovementUsedM(prevMovementUsedM);
-            token.setHitPoints(prevHitPoints);
-            token.setConditions(prevConditions);
-        }
+    ChronicleEntry(UUID sceneId, int round, String message, PreviousState previous) {
+        this.sceneId = sceneId;
+        this.round = round;
+        this.message = message.length() > 600 ? message.substring(0, 599) + "…" : message;
+        this.previous = previous;
+        this.undoable = true;
+        this.createdAt = Instant.now();
     }
 
     public Long getId() {
@@ -114,7 +70,14 @@ public class ChronicleEntry {
         return undoable;
     }
 
-    public UUID getTokenId() {
-        return tokenId;
+    PreviousState getPrevious() {
+        return previous;
+    }
+
+    @Converter
+    static class PreviousStateColumn extends JsonColumn<PreviousState> {
+        PreviousStateColumn() {
+            super(new TypeReference<>() { });
+        }
     }
 }

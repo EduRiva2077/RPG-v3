@@ -2,10 +2,12 @@ package com.tebm.v3.token;
 
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
+import com.tebm.v3.token.TokenDtos.CharacterResponse;
 import com.tebm.v3.token.TokenDtos.ConditionResponse;
 import com.tebm.v3.token.TokenDtos.ConditionsRequest;
 import com.tebm.v3.token.TokenDtos.CreateTokenRequest;
 import com.tebm.v3.token.TokenDtos.HitPointsRequest;
+import com.tebm.v3.token.TokenDtos.ImportTokenRequest;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -44,6 +47,18 @@ public class TokenController {
     @ResponseStatus(HttpStatus.CREATED)
     public BoardResponse create(@PathVariable UUID sceneId, @Valid @RequestBody CreateTokenRequest request) {
         service.create(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @GetMapping("/campaigns/{campaignId}/characters")
+    public List<CharacterResponse> characters(@PathVariable UUID campaignId, @RequestParam UUID exceptScene) {
+        return service.characters(campaignId, exceptScene);
+    }
+
+    @PostMapping("/scenes/{sceneId}/tokens/import")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BoardResponse bring(@PathVariable UUID sceneId, @Valid @RequestBody ImportTokenRequest request) {
+        service.bring(sceneId, request.tokenId(), request.x(), request.y());
         return boards.get(sceneId);
     }
 

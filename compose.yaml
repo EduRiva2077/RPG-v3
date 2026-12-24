@@ -30,11 +30,13 @@ services:
       DB_USERNAME: ${POSTGRES_USER:-tebm}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-tebm_dev}
       ASSETS_DIR: /data/assets
+      RULES_DIR: /rules
       # Para abrir por outro endereço (ex.: http://192.168.0.10:4200), defina ALLOWED_ORIGINS no .env
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:4200,http://localhost}
       CODESPACE_NAME: ${CODESPACE_NAME:-codespace}
     volumes:
       - tebm_assets:/data/assets
+      - ./docs/rules:/rules:ro
     depends_on:
       database:
         condition: service_healthy

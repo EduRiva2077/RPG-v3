@@ -29,6 +29,14 @@ public enum Condition {
         return label;
     }
 
+    /** Criatura incapacitada não realiza ações nem reações. */
+    public boolean preventsActions() {
+        return switch (this) {
+            case ATORDOADO, INCAPACITADO, INCONSCIENTE, PARALISADO, PETRIFICADO -> true;
+            default -> false;
+        };
+    }
+
     public boolean preventsMovement() {
         return preventsMovement;
     }
