@@ -6,8 +6,8 @@
 
 | Camada     | Tecnologia                      |
 |------------|---------------------------------|
-| Frontend   | Angular 22 (SPA, SCSS)          |
-| Backend    | Spring Boot 4.x / Java 21       |
+| Frontend   | Angular 19.2 (SPA, SCSS)        |
+| Backend    | Spring Boot 3.4 / Java 21       |
 | Banco      | PostgreSQL 17                   |
 | Migrations | Flyway                          |
 | Infra      | Docker Compose                  |
@@ -22,6 +22,20 @@ docker compose up --build
 - Frontend: http://localhost:4200  
 - Backend:  http://localhost:8080  
 - Health:   http://localhost:8080/api/health  
+
+## Usar a mesa
+
+1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa).
+2. No **modo Mestre**, adicione personagens e inimigos e arraste-os para o lugar.
+3. **Iniciar combate** pede a iniciativa rolada nos dados físicos e passa para o **modo Jogar**.
+4. **Tela dos jogadores** abre uma página só de leitura para TV ou projetor, sem os tokens ocultos nem os PV dos inimigos.
+
+Atalhos: `Espaço` alterna Mestre/Jogar, `Ctrl+Z` desfaz, `Esc` cancela, `Delete` remove o token no modo Mestre.
+
+Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` no `.env`
+(ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
+
+> Não há login: quem alcança a porta 4200 pode editar a mesa. Use só em rede de confiança.
 
 ## Parar
 
@@ -41,7 +55,7 @@ docker compose down -v
 
 ```bash
 cd backend
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
 
 > Requer PostgreSQL local ou `docker compose up database`.

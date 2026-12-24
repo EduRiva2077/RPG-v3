@@ -22,6 +22,18 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
 
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+
+tebm:
+  # Imagens enviadas (mapas e tokens). No Docker é um volume persistente.
+  assets-dir: ${ASSETS_DIR:./data/assets}
+  # Endereços de onde o frontend pode ser aberto. A última entrada cobre o GitHub Codespaces.
+  allowed-origins: >-
+    ${ALLOWED_ORIGINS:http://localhost:4200,http://localhost:80,http://localhost},https://${CODESPACE_NAME:codespace}-4200.app.github.dev
+
 server:
   port: 8080
 

@@ -29,6 +29,12 @@ services:
       DB_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-tebm}
       DB_USERNAME: ${POSTGRES_USER:-tebm}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-tebm_dev}
+      ASSETS_DIR: /data/assets
+      # Para abrir por outro endereço (ex.: http://192.168.0.10:4200), defina ALLOWED_ORIGINS no .env
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:4200,http://localhost}
+      CODESPACE_NAME: ${CODESPACE_NAME:-codespace}
+    volumes:
+      - tebm_assets:/data/assets
     depends_on:
       database:
         condition: service_healthy
@@ -55,3 +61,4 @@ services:
 
 volumes:
   tebm_postgres_data:
+  tebm_assets:
