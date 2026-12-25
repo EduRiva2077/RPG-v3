@@ -196,8 +196,20 @@ export class TablePage implements OnInit {
     }
   }
 
+  /** O mapa pode estar um quadro atrás do painel: um clique rápido depois de escolher o ataque é mira, não troca de token. */
+  onSelect(id: string | null): void {
+    if (!this.actions.aiming()) {
+      this.select(id);
+    }
+  }
+
+  /** E um clique logo depois de fechar o painel é seleção, não mira. */
   onAim(at: Aim): void {
-    this.actions.aim(at);
+    if (this.actions.aiming()) {
+      this.actions.aim(at);
+    } else if (!this.actions.open()) {
+      this.select(at.tokenId);
+    }
   }
 
   /** F: névoa e terreno. */
