@@ -63,7 +63,7 @@ public final class MovementRules {
         double remaining = round(speed - used);
         String reason = refusal(scene, token, all, target, limited && remaining < -EPSILON);
         if (reason == null && path == null) {
-            reason = "Caminho bloqueado por inimigos";
+            reason = scene.getWalls().isEmpty() && scene.getProps().isEmpty() ? "Caminho bloqueado por inimigos" : "Caminho bloqueado";
         }
         List<Point> points = path == null ? List.of(new Point(token.getX(), token.getY()), target) : path.points();
         return new Move(reason == null, reason, target.x(), target.y(), round(distance), round(cost), used, speed,
@@ -106,7 +106,7 @@ public final class MovementRules {
                         continue;
                     }
                     Point p = settle(scene, token, x + dx * SQUARE_M, y + dy * SQUARE_M);
-                    if (occupant(token, others, p).isEmpty()) {
+                    if (occupant(token, others, p).isEmpty() && !hitsScenery(scene, p.x(), p.y(), token.getSize().spaceM() / 2)) {
                         return Optional.of(p);
                     }
                 }
@@ -131,7 +131,22 @@ public final class MovementRules {
         if (occupant.isPresent()) {
             return "Espaço ocupado por " + occupant.get().getName();
         }
+        if (hitsScenery(scene, target.x(), target.y(), token.getSize().spaceM() / 2)) {
+            return "O espaço está bloqueado";
+        }
         return overBudget ? "Além do deslocamento" : null;
+    }
+
+    /** O espaço de meia largura half centrado no ponto encosta em parede ou objeto sólido. */
+    static boolean hitsScenery(Scene scene, double x, double y, double half) {
+        for (int row = (int) Math.floor((y - half + 0.01) / SQUARE_M); row <= (int) Math.floor((y + half - 0.01) / SQUARE_M); row++) {
+            for (int c = (int) Math.floor((x - half + 0.01) / SQUARE_M); c <= (int) Math.floor((x + half - 0.01) / SQUARE_M); c++) {
+                if (c >= 0 && row >= 0 && c < scene.columns() && row < scene.rows() && scene.isBlocked(c, row)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static Optional<Token> occupant(Token mover, List<Token> all, Point p) {

@@ -1,0 +1,57 @@
+package com.tebm.v3.token;
+
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Resistências, imunidades e vulnerabilidades a dano (Livro do Jogador, capítulo 9).
+ * onlyNonMagical vale para concussão, cortante e perfurante: ataques mágicos ignoram.
+ */
+public record Defenses(Set<String> resist, Set<String> immune, Set<String> vulnerable, boolean onlyNonMagical,
+                       boolean magicResistance, Set<String> conditions) {
+
+    public static final List<String> PHYSICAL = List.of("concussão", "cortante", "perfurante");
+    public static final List<String> TYPES = List.of("ácido", "concussão", "cortante", "elétrico", "energia", "fogo", "frio",
+            "necrótico", "perfurante", "psíquico", "radiante", "trovejante", "veneno");
+    /** Em conditions, a imunidade a exaustão; os outros nomes são os de Condition. */
+    public static final String EXHAUSTION = "EXAUSTAO";
+    public static final Defenses NONE = new Defenses(Set.of(), Set.of(), Set.of(), false, false, Set.of());
+
+    public Defenses {
+        resist = known(resist);
+        immune = known(immune);
+        vulnerable = known(vulnerable);
+        conditions = conditions == null ? Set.of() : Set.copyOf(conditions);
+    }
+
+    private static Set<String> known(Set<String> types) {
+        return types == null ? Set.of() : Set.copyOf(types.stream().filter(TYPES::contains).toList());
+    }
+
+    public Defenses withResistance(Iterable<String> more) {
+        Set<String> all = new LinkedHashSet<>(resist);
+        more.forEach(all::add);
+        return new Defenses(all, immune, vulnerable, onlyNonMagical, magicResistance, conditions);
+    }
+
+    /** 0, 0,5, 1 ou 2; null quando o dano mistura tipos com efeitos diferentes e o Mestre precisa decidir. */
+    public Double factor(String damageType, boolean magical) {
+        if (damageType == null || damageType.isBlank()) {
+            return 1.0;
+        }
+        List<Double> each = Arrays.stream(damageType.split(" \\+ ")).map(String::trim).map(t -> single(t, magical))
+                .distinct().toList();
+        return each.size() == 1 ? each.getFirst() : null;
+    }
+
+    private double single(String type, boolean magical) {
+        boolean bypassed = onlyNonMagical && magical && PHYSICAL.contains(type);
+        if (immune.contains(type) && !bypassed) {
+            return 0;
+        }
+        // Resistência e vulnerabilidade ao mesmo tipo se aplicam uma depois da outra e se anulam.
+        return (resist.contains(type) && !bypassed ? 0.5 : 1) * (vulnerable.contains(type) ? 2 : 1);
+    }
+}

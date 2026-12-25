@@ -21,7 +21,7 @@ const REFRESH_MS = 1000;
     @if (state(); as s) {
       <tebm-board [interactive]="false" [insets]="insets()" [labelSize]="labelSize()" [widthM]="s.widthM" [heightM]="s.heightM"
         [terrain]="s.terrain" [mapAssetId]="s.mapAssetId" [gridEnabled]="s.gridEnabled" [tokens]="s.tokens"
-        [activeId]="s.activeTokenId" [fogEnabled]="s.fogEnabled" [revealed]="s.revealed" />
+        [activeId]="s.activeTokenId" [fogEnabled]="s.fogEnabled" [revealed]="s.revealed" [walls]="s.walls" [props]="s.props" />
       @if (wide()) {
         <section class="rail left">
           <h1>{{ s.sceneName }}</h1>

@@ -63,7 +63,8 @@ public class BoardService {
         UUID active = visible.stream().map(Token::getId)
                 .filter(id -> id.equals(s.getActiveTokenId())).findFirst().orElse(null);
         return new DisplayResponse(s.getName(), s.getMapAssetId(), s.getTerrain(), s.getWidthM(), s.getHeightM(),
-                s.isGridEnabled(), s.isFogEnabled(), s.columns(), s.rows(), s.getRevealed().encode(), s.getRound(), active,
+                s.isGridEnabled(), s.isFogEnabled(), s.columns(), s.rows(), s.getRevealed().encode(),
+                s.visibleWalls().encode(), s.visibleProps(), s.getRound(), active,
                 visible.stream().map(DisplayToken::from).toList(),
                 TurnOrder.of(visible).stream().map(Token::getId).toList());
     }

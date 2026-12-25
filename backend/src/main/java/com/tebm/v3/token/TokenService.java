@@ -94,21 +94,67 @@ public class TokenService {
     }
 
     @Transactional
-    public void changeHitPoints(UUID sceneId, UUID tokenId, int delta) {
+    public void changeHitPoints(UUID sceneId, UUID tokenId, int delta, String damageType, boolean magical) {
         Scene scene = scenes.require(sceneId);
         Token token = tokens.require(sceneId, tokenId);
         if (delta == 0 || (delta > 0 && token.getHitPoints() == token.getMaxHitPoints())) {
             return;
         }
+        Double factor = delta < 0 ? token.currentDefenses().factor(damageType, magical) : Double.valueOf(1);
+        int damage = (int) (-delta * (factor == null ? 1 : factor));
         chronicle.record(scene, delta < 0
-                ? damageMessage(token, -delta, false)
+                ? damageMessage(token, damage, false) + defenseMessage(factor, damageType)
                 : token.getName() + " recuperou " + Math.min(delta, token.getMaxHitPoints() - token.getHitPoints()) + " PV.",
                 token);
         if (delta < 0) {
-            token.damage(-delta, false);
+            token.damage(damage, false);
         } else {
             token.heal(delta);
         }
+    }
+
+    /** Explica por que o dano mudou; vazio quando não mudou. */
+    public static String defenseMessage(Double factor, String damageType) {
+        return factor == null || factor == 1 ? "" : " (" + (factor == 0 ? "imune a " : factor < 1 ? "resiste a " : "vulnerável a ")
+                + damageType + ")";
+    }
+
+    @Transactional
+    public void setExhaustion(UUID sceneId, UUID tokenId, int level) {
+        Token token = tokens.require(sceneId, tokenId);
+        if (level > token.getExhaustion() && token.getDefenses().conditions().contains(Defenses.EXHAUSTION)) {
+            throw new RuleViolationException(token.getName() + " é imune a exaustão.");
+        }
+        if (level != token.getExhaustion()) {
+            chronicle.record(scenes.require(sceneId), token.getName()
+                    + (level == 0 ? " se recuperou da exaustão." : level == 6 ? " morreu de exaustão."
+                    : " está no nível " + level + " de exaustão."), token);
+            token.setExhaustion(level);
+        }
+    }
+
+    /** O Mestre corrige os usos de um poder à mão. */
+    @Transactional
+    public void setResource(UUID sceneId, UUID tokenId, String pool, int used) {
+        Token token = tokens.require(sceneId, tokenId);
+        chronicle.record(scenes.require(sceneId), token.getName() + " ajustou os usos de um poder.", token);
+        token.setResourceUsed(pool, used);
+    }
+
+    @Transactional
+    public void addEffect(UUID sceneId, UUID tokenId, ActiveEffect effect) {
+        Token token = tokens.require(sceneId, tokenId);
+        chronicle.record(scenes.require(sceneId), token.getName() + " está sob " + effect.name() + ".", token);
+        token.addEffect(effect);
+    }
+
+    @Transactional
+    public void removeEffect(UUID sceneId, UUID tokenId, String effectId) {
+        Token token = tokens.require(sceneId, tokenId);
+        token.getEffects().stream().filter(e -> effectId.equals(e.id())).findFirst().ifPresent(e -> {
+            chronicle.record(scenes.require(sceneId), e.name() + " acabou para " + token.getName() + ".", token);
+            token.removeEffect(effectId);
+        });
     }
 
     /** Texto do dano antes de aplicá-lo. */
@@ -159,6 +205,10 @@ public class TokenService {
         if (token.getConditions().equals(conditions)) {
             return;
         }
+        conditions.stream().filter(c -> !token.getConditions().contains(c) && token.getDefenses().conditions().contains(c.name()))
+                .findFirst().ifPresent(c -> {
+                    throw new RuleViolationException(token.getName() + " é imune a " + c.label().toLowerCase() + ".");
+                });
         String added = labels(conditions, token.getConditions());
         String removed = labels(token.getConditions(), conditions);
         String message = token.getName()

@@ -68,7 +68,7 @@ export class BestiaryComponent {
       name: m.name, subtitle: m.subtitle.slice(0, 120), kind: 'ENEMY', size: m.size, icon: ICON_BY_TYPE[m.subtitle.split(' ')[0]] ?? 'sword',
       imageAssetId: null, hidden: false, maxHitPoints: m.hitPoints, armorClass: m.armorClass, speedM: m.speedM,
       initiative: null, abilities: m.abilities, notes: m.details, level: 0, characterClass: null,
-      proficiencyBonus: m.proficiencyBonus, saveBonuses: m.saves, attacks: m.attacks, weapons: [], spells: [],
+      proficiencyBonus: m.proficiencyBonus, defenses: m.defenses, saveBonuses: m.saves, attacks: m.attacks, weapons: [], spells: [],
       experiencePoints: m.experience,
     };
   }

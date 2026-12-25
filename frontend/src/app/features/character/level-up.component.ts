@@ -13,6 +13,21 @@ import { ABILITY_CODES, signed } from '../../core/compendium';
     @if (next(); as n) {
       <h2>{{ n.level }}º nível</h2>
       <form (ngSubmit)="confirm()">
+        @if (n.classes.length > 1 || n.classLevel < n.level) {
+          <label class="field"><span>Classe que sobe</span>
+            <select name="class" [ngModel]="n.characterClass" (ngModelChange)="load($event)">
+              @for (c of n.classes; track c.id) {
+                <option [ngValue]="c.id" [disabled]="!!c.refusal">{{ c.label }}{{ c.refusal ? ' (' + c.refusal + ')' : c.level ? ', do ' + c.level + 'º ao ' + (c.level + 1) + 'º' : ', nova classe' }}</option>
+              }
+            </select></label>
+        }
+        @if (n.subclasses.length) {
+          <label class="field"><span>Subclasse</span>
+            <select name="subclass" [ngModel]="subclass()" (ngModelChange)="subclass.set($event)">
+              <option [ngValue]="null">Escolher depois</option>
+              @for (s of n.subclasses; track s) { <option [ngValue]="s">{{ s }}</option> }
+            </select></label>
+        }
         <div class="hp">
           <label class="field"><span>Role 1d{{ n.hitDie }}</span>
             <input type="number" name="die" min="1" [max]="n.hitDie" inputmode="numeric" [placeholder]="'Média: ' + n.averageHitPoints"
@@ -71,14 +86,24 @@ export class LevelUpComponent implements OnInit {
   readonly signed = signed;
   readonly next = signal<LevelUpPreview | null>(null);
   readonly die = signal<number | null>(null);
+  readonly subclass = signal<string | null>(null);
   readonly points = signal<Record<string, number>>({});
   readonly left = computed(() => 2 - Object.values(this.points()).reduce((a, b) => a + b, 0));
   readonly busy = signal(false);
   readonly error = signal('');
 
   ngOnInit(): void {
-    this.api.levelUpPreview(this.character().id).subscribe({
-      next: (n) => this.next.set(n),
+    this.load(null);
+  }
+
+  load(characterClass: string | null): void {
+    this.api.levelUpPreview(this.character().id, characterClass).subscribe({
+      next: (n) => {
+        this.next.set(n);
+        this.die.set(null);
+        this.points.set({});
+        this.subclass.set(null);
+      },
       error: (e) => this.error.set(errorMessage(e)),
     });
   }
@@ -101,7 +126,8 @@ export class LevelUpComponent implements OnInit {
 
   confirm(): void {
     this.busy.set(true);
-    this.api.levelUp(this.character().id, this.die(), this.points()).subscribe({
+    this.api.levelUp(this.character().id, this.die(), this.points(),
+      this.next()!.characterClass, this.subclass()).subscribe({
       next: (c) => this.done.emit(c),
       error: (e) => {
         this.busy.set(false);

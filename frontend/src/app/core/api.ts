@@ -2,8 +2,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ActionOptions, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, Mode,
-  Monster, MovePreview, OracleAnswer, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
+  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, Mode,
+  Monster, MovePreview, OracleAnswer, PowerPreview, PowerRequest, PropRequest, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
   TokenRequest, TravelingCharacter, TurnAction, Weapon,
 } from './models';
 import {
@@ -68,9 +68,41 @@ export class Api {
   deleteToken(sceneId: string, tokenId: string): Observable<Board> {
     return this.http.delete<Board>(this.token(sceneId, tokenId));
   }
-  hitPoints(sceneId: string, tokenId: string, delta: number): Observable<Board> {
-    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/hit-points`, { delta });
+  hitPoints(sceneId: string, tokenId: string, delta: number, damageType: string | null = null, magical = false): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/hit-points`, { delta, damageType, magical });
   }
+  setExhaustion(sceneId: string, tokenId: string, level: number): Observable<Board> {
+    return this.http.put<Board>(`${this.token(sceneId, tokenId)}/exhaustion`, { level });
+  }
+  addEffect(sceneId: string, tokenId: string, effect: ActiveEffect): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/effects`, effect);
+  }
+  removeEffect(sceneId: string, tokenId: string, effectId: string): Observable<Board> {
+    return this.http.delete<Board>(`${this.token(sceneId, tokenId)}/effects/${effectId}`);
+  }
+  setResource(sceneId: string, tokenId: string, pool: string, used: number): Observable<Board> {
+    return this.http.put<Board>(`${this.token(sceneId, tokenId)}/resources`, { pool, used });
+  }
+  previewPower(sceneId: string, tokenId: string, request: PowerRequest): Observable<PowerPreview> {
+    return this.http.post<PowerPreview>(`${this.token(sceneId, tokenId)}/powers/preview`, request);
+  }
+  usePower(sceneId: string, tokenId: string, request: PowerRequest): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/powers`, request);
+  }
+
+  propTypes(): Observable<{ id: string; label: string; solid: boolean }[]> {
+    return this.http.get<{ id: string; label: string; solid: boolean }[]>('/api/v1/scene-props');
+  }
+  addProp(sceneId: string, prop: PropRequest): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/props`, prop);
+  }
+  changeProp(sceneId: string, id: string, prop: PropRequest): Observable<Board> {
+    return this.http.put<Board>(`${this.scene(sceneId)}/props/${id}`, prop);
+  }
+  removeProp(sceneId: string, id: string): Observable<Board> {
+    return this.http.delete<Board>(`${this.scene(sceneId)}/props/${id}`);
+  }
+
   setConditions(sceneId: string, tokenId: string, conditions: string[]): Observable<Board> {
     return this.http.put<Board>(`${this.token(sceneId, tokenId)}/conditions`, { conditions });
   }
@@ -127,12 +159,13 @@ export class Api {
   gainExperience(id: string, amount: number): Observable<Character> {
     return this.http.post<Character>(`/api/v1/characters/${id}/experience`, { amount });
   }
-  levelUpPreview(id: string): Observable<LevelUpPreview> {
-    return this.http.get<LevelUpPreview>(`/api/v1/characters/${id}/level-up`);
+  /** characterClass null mostra a classe principal. */
+  levelUpPreview(id: string, characterClass: string | null): Observable<LevelUpPreview> {
+    return this.http.get<LevelUpPreview>(`/api/v1/characters/${id}/level-up`, { params: characterClass ? { characterClass } : {} });
   }
   /** hitDie null usa o valor médio. */
-  levelUp(id: string, hitDie: number | null, increases: Record<string, number>): Observable<Character> {
-    return this.http.post<Character>(`/api/v1/characters/${id}/level-up`, { hitDie, increases });
+  levelUp(id: string, hitDie: number | null, increases: Record<string, number>, characterClass: string | null, subclass: string | null): Observable<Character> {
+    return this.http.post<Character>(`/api/v1/characters/${id}/level-up`, { hitDie, increases, characterClass, subclass });
   }
   placeCharacter(sceneId: string, characterId: string, x: number, y: number): Observable<Board> {
     return this.http.post<Board>(`${this.scene(sceneId)}/characters`, { characterId, x, y });
@@ -142,6 +175,9 @@ export class Api {
   }
   award(sceneId: string, total: number, characterIds: string[], foeIds: string[]): Observable<Board> {
     return this.http.post<Board>(`${this.scene(sceneId)}/experience`, { total, characterIds, foeIds });
+  }
+  undoAward(sceneId: string): Observable<Board> {
+    return this.http.delete<Board>(`${this.scene(sceneId)}/experience`);
   }
   temporaryHitPoints(sceneId: string, tokenId: string, amount: number): Observable<Board> {
     return this.http.post<Board>(`${this.token(sceneId, tokenId)}/temporary-hit-points`, { amount });

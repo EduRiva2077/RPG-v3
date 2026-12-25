@@ -1,6 +1,29 @@
-<svg [class.interactive]="interactive()" [class.aiming]="aiming() || brush()" [class.light]="!mapAssetId() && terrain() === 'PARCHMENT'"
-     (wheel)="onWheel($event)" (pointerdown)="onDown($event)" (pointermove)="onMove($event)"
-     (pointerup)="onUp($event)" (pointercancel)="onUp($event)" role="group" aria-label="Tabuleiro">
+@if (solid()) {
+<canvas #canvas></canvas>
+<div #overlay class="overlay" role="group" aria-label="Tabuleiro">
+  @for (p of pieces(); track p.t.id) {
+    <div class="token" data-spot="base" [attr.data-anchor]="p.t.id" [attr.data-token]="p.t.id" [attr.data-kind]="p.t.kind"
+         [attr.tabindex]="interactive() ? 0 : null" [attr.role]="interactive() ? 'button' : 'img'" [attr.aria-label]="p.label"
+         (keydown.enter)="selected.emit(p.t.id)"><i class="disc"></i></div>
+  }
+  @for (p of pieces(); track p.t.id) {
+    <div class="tag" data-spot="label" aria-hidden="true" [attr.data-anchor]="p.t.id" [attr.data-kind]="p.t.kind" [style.font-size.rem]="labelSize()"
+         [class.faded]="p.t.hidden || p.t.defeated || p.t.id === drag()?.tokenId">
+      <span class="name">{{ p.t.name }}</span>
+      @if (p.conditions) { <span class="conditions">{{ p.conditions }}</span> }
+    </div>
+  }
+  @for (f of floats(); track f.key) {
+    <div class="float" data-spot="top" aria-hidden="true" [attr.data-anchor]="f.tokenId"><b [class.heal]="f.heal" [style.font-size.rem]="labelSize() * 1.9">{{ f.text }}</b></div>
+  }
+  @if (ghost(); as g) {
+    <div class="ghost" [class.blocked]="g.blocked" [class.danger]="g.danger" [attr.data-x]="g.x / 40" [attr.data-y]="g.y / 40">
+      @if (g.lines.length) { <p>@for (line of g.lines; track $index) { <span>{{ line }}</span> }</p> }
+    </div>
+  }
+</div>
+} @else {
+<svg [class.light]="!mapAssetId() && terrain() === 'PARCHMENT'" role="group" aria-label="Tabuleiro">
   <defs>
     <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
       <path class="grid" d="M60 0H0V60" />
@@ -22,6 +45,13 @@
     }
 
     @if (rough()) { <path [attr.d]="rough()" fill="url(#rough)" /> }
+    @if (wallPath()) { <path class="wall" [attr.d]="wallPath()" /> }
+    @for (p of flatProps(); track $index) {
+      <g class="prop" [attr.data-prop]="p.id" [attr.transform]="p.transform" [class.chosen]="p.id && p.id === selectedPropId()">
+        <rect [attr.x]="-p.w / 2" [attr.y]="-p.h / 2" [attr.width]="p.w" [attr.height]="p.h" [attr.rx]="p.round" [attr.fill]="p.color"
+              [attr.transform]="p.open ? 'translate(' + (-p.w / 2) + ' ' + (-p.w / 2) + ') rotate(90)' : null" />
+      </g>
+    }
     @if (fog()) { <path class="fog" [attr.d]="fog()" /> }
     @if (strokePath()) { <path class="stroke" [attr.data-tone]="brush()?.tone" [attr.d]="strokePath()" /> }
     @if (areaShape(); as a) { <path class="area" [attr.d]="a.path" [attr.transform]="a.transform" /> }
@@ -82,3 +112,4 @@
     }
   </g>
 </svg>
+}

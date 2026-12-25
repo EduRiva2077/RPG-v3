@@ -119,6 +119,9 @@ final class PathFinder {
     /** -1 não passa; 1 terreno difícil ou espaço de outra criatura; 0 livre. */
     private int extraCost(double x, double y) {
         double half = mover.getSize().spaceM() / 2;
+        if (MovementRules.hitsScenery(scene, x, y, half)) {
+            return -1;
+        }
         int extra = 0;
         for (Token other : others) {
             double reach = half + other.getSize().spaceM() / 2 - 0.001;

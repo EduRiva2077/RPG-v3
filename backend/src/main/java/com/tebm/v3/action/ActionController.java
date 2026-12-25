@@ -1,5 +1,7 @@
 package com.tebm.v3.action;
 
+import com.tebm.v3.action.ActionDtos.PowerRequest;
+import com.tebm.v3.action.ActionDtos.PowerPreview;
 import com.tebm.v3.action.ActionDtos.AttackRequest;
 import com.tebm.v3.action.ActionDtos.AttackResponse;
 import com.tebm.v3.action.ActionDtos.D20Request;
@@ -27,9 +29,11 @@ import java.util.UUID;
 public class ActionController {
 
     private final ActionService service;
+    private final PowerService powers;
     private final BoardService boards;
 
-    public ActionController(ActionService service, BoardService boards) {
+    public ActionController(ActionService service, PowerService powers, BoardService boards) {
+        this.powers = powers;
         this.service = service;
         this.boards = boards;
     }
@@ -54,6 +58,17 @@ public class ActionController {
     @PostMapping("/spell")
     public BoardResponse cast(@PathVariable UUID sceneId, @Valid @RequestBody SpellRequest request) {
         service.cast(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @PostMapping("/tokens/{tokenId}/powers/preview")
+    public PowerPreview previewPower(@PathVariable UUID sceneId, @PathVariable UUID tokenId, @Valid @RequestBody PowerRequest request) {
+        return powers.preview(sceneId, tokenId, request);
+    }
+
+    @PostMapping("/tokens/{tokenId}/powers")
+    public BoardResponse usePower(@PathVariable UUID sceneId, @PathVariable UUID tokenId, @Valid @RequestBody PowerRequest request) {
+        powers.use(sceneId, tokenId, request);
         return boards.get(sceneId);
     }
 

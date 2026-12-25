@@ -1,11 +1,14 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, output, signal, DestroyRef,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, NgZone, afterNextRender, computed, effect, inject, input, output, signal,
+  untracked, viewChild,
 } from '@angular/core';
 import { assetUrl } from '../../core/api';
 import { iconPath } from '../../core/icons';
 import { cellsPath, decodeCells } from '../../core/cells';
-import { Area, BoardToken, MovePreview, Terrain } from '../../core/models';
+import { Area, BoardToken, MovePreview, Prop, Terrain } from '../../core/models';
 import { paintTerrain } from '../../core/terrain';
+import { BoardView } from '../../core/view';
+import type { Stage } from './stage/stage';
 
 /** Unidades do desenho por metro. */
 const U = 40;
@@ -31,6 +34,12 @@ export interface Brush {
   tone: 'light' | 'dark';
 }
 
+/** Objeto na mão do Mestre, pronto para ser colocado. */
+export interface Placing {
+  type: string;
+  angle: number;
+}
+
 /** Onde o Mestre clicou enquanto escolhia o alvo de uma ação. */
 export interface Aim {
   tokenId: string | null;
@@ -41,15 +50,23 @@ export interface Aim {
 /**
  * O mapa: desenha a cena e traduz gestos em intenções. Não decide se um movimento vale;
  * emite dragging/dropped e desenha a resposta do backend recebida em preview.
+ * O desenho é 3D (stage/, carregado sob demanda) ou o SVG visto de cima, que também cobre quem não tem WebGL.
  */
 @Component({
   selector: 'tebm-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './board.component.html',
   styleUrl: './board.component.scss',
+  host: {
+    '(wheel)': 'onWheel($event)', '(pointerdown)': 'onDown($event)', '(pointermove)': 'onMove($event)',
+    '(pointerup)': 'onUp($event)', '(pointercancel)': 'onUp($event)', '(contextmenu)': 'interactive() && $event.preventDefault()',
+    '[class.interactive]': 'interactive()', '[class.aiming]': 'aiming() || !!brush() || !!placing()',
+  },
 })
 export class BoardComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly zone = inject(NgZone);
+  private readonly boardView = inject(BoardView);
 
   readonly widthM = input.required<number>();
   readonly heightM = input.required<number>();
@@ -70,6 +87,12 @@ export class BoardComponent {
   readonly fogEnabled = input(false);
   readonly revealed = input('');
   readonly difficult = input('');
+  readonly walls = input('');
+  readonly props = input<Prop[]>([]);
+  readonly selectedPropId = input<string | null>(null);
+  /** true na montagem do cenário: objetos podem ser escolhidos e arrastados. */
+  readonly editingProps = input(false);
+  readonly placing = input<Placing | null>(null);
   readonly brush = input<Brush | null>(null);
   /** true enquanto uma ação espera um alvo ou ponto no mapa. */
   readonly aiming = input(false);
@@ -83,8 +106,20 @@ export class BoardComponent {
   readonly dragging = output<TokenDrag>();
   readonly dropped = output<TokenDrag>();
   readonly cancelled = output<void>();
+  readonly propPicked = output<string | null>();
+  readonly propMoved = output<{ id: string; x: number; y: number }>();
+  readonly propPlaced = output<{ x: number; y: number }>();
 
   readonly drag = signal<TokenDrag | null>(null);
+  /** Objeto em arrasto ou, com um tipo na mão, a posição sob o cursor. */
+  readonly propGhost = signal<Omit<Prop, 'id'> | null>(null);
+  readonly floats = signal<{ key: number; tokenId: string; text: string; heal: boolean }[]>([]);
+  private readonly failed = signal(false);
+  readonly solid = computed(() => this.boardView.solid() && !this.failed());
+  private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly overlay = viewChild<ElementRef<HTMLElement>>('overlay');
+  private readonly stage = signal<Stage | null>(null);
+  private readonly turned = signal(false);
   private readonly size = signal({ w: 0, h: 0 });
   private readonly camera = signal<{ x: number; y: number; k: number } | null>(null);
 
@@ -106,17 +141,27 @@ export class BoardComponent {
   });
   readonly rough = computed(() =>
     this.difficult() ? cellsPath(decodeCells(this.difficult()), this.columns(), this.rows(), SQUARE_M * U) : '');
+  readonly wallPath = computed(() =>
+    this.walls() ? cellsPath(decodeCells(this.walls()), this.columns(), this.rows(), SQUARE_M * U) : '');
+  readonly flatProps = computed(() => {
+    const ghost = this.propGhost();
+    const all: Omit<Prop, 'id'>[] = ghost ? [...this.props(), ghost] : this.props();
+    return all.map((p) => ({ ...p, id: (p as Prop).id ?? null, ...flatLook(p), transform: `translate(${p.x * U} ${p.y * U}) rotate(${p.angle})` }));
+  });
   private readonly stroke = signal<ReadonlySet<number>>(new Set());
   readonly strokePath = computed(() => {
     const cells = this.stroke();
     return cells.size ? cellsPath((n) => cells.has(n), this.columns(), this.rows(), SQUARE_M * U) : '';
   });
 
+  /** Espaço das barras: elas quebram em mais linhas em telas estreitas (ver table.page.scss). */
+  private readonly free = computed<Insets>(() => {
+    const { w } = this.size();
+    return this.insets() ?? { top: w > 1200 ? 76 : w > 960 ? 134 : 186, bottom: 96, left: 20, right: 20 };
+  });
   readonly fit = computed(() => {
     const { w, h } = this.size();
-    // Espaço das barras: elas quebram em mais linhas em telas estreitas (ver table.page.scss).
-    const free = this.insets()
-      ?? { top: w > 1200 ? 76 : w > 960 ? 134 : 186, bottom: 96, left: 20, right: 20 };
+    const free = this.free();
     const width = w - free.left - free.right;
     const height = h - free.top - free.bottom;
     const k = Math.max(0.02, Math.min(width / this.w(), height / this.h()));
@@ -128,7 +173,7 @@ export class BoardComponent {
     return `translate(${x} ${y}) scale(${k})`;
   });
   readonly labelScale = computed(() => Math.max(1, this.labelSize() / this.view().k));
-  readonly moved = computed(() => this.camera() !== null);
+  readonly moved = computed(() => (this.solid() ? this.turned() : this.camera() !== null));
 
   readonly pieces = computed(() => {
     // Caídos embaixo, selecionado em cima.
@@ -185,6 +230,7 @@ export class BoardComponent {
       : [];
     return {
       x, y, lines,
+      path: p?.path.length ? p.path : [token, drag],
       line: (p?.path.length ? p.path : [token, drag]).map((q) => `${q.x * U},${q.y * U}`).join(' '),
       danger: !!p?.warnings.length,
       r: (token.spaceM * U) / 2 - 3,
@@ -196,7 +242,11 @@ export class BoardComponent {
   });
 
   private readonly pointers = new Map<number, { x: number; y: number }>();
-  private grab: { id: string; dx: number; dy: number; startX: number; startY: number } | null = null;
+  private grab: { id: string; prop?: Prop; dx: number; dy: number; startX: number; startY: number } | null = null;
+  private orbiting = false;
+  private pinch = 0;
+  private readonly hitPoints = new Map<string, number>();
+  private floatKey = 0;
   private panned = false;
   private painting: { x: number; y: number } | null = null;
 
@@ -208,19 +258,140 @@ export class BoardComponent {
       observer.observe(this.host);
       destroyRef.onDestroy(() => observer.disconnect());
     });
+    this.raise(destroyRef);
+    // Dano e cura sobem da miniatura.
+    effect(() => {
+      const fresh: { key: number; tokenId: string; text: string; heal: boolean }[] = [];
+      for (const t of this.tokens()) {
+        const before = this.hitPoints.get(t.id);
+        if (t.hitPoints !== null) {
+          this.hitPoints.set(t.id, t.hitPoints);
+          if (before !== undefined && before !== t.hitPoints) {
+            fresh.push({ key: ++this.floatKey, tokenId: t.id, text: signed(t.hitPoints - before), heal: t.hitPoints > before });
+          }
+        }
+      }
+      if (fresh.length) {
+        untracked(() => this.floats.update((f) => [...f, ...fresh]));
+        setTimeout(() => this.floats.update((f) => f.filter((x) => !fresh.includes(x))), 1500);
+      }
+    });
+    // Sem tipo na mão, o fantasma do objeto some.
+    effect(() => {
+      const type = this.placing();
+      untracked(() => this.propGhost.update((g) => (g && type ? { ...g, ...type } : null)));
+    });
+  }
+
+  /** Liga o estado da mesa ao palco 3D; cada efeito reenvia só o que mudou. */
+  private raise(destroyRef: DestroyRef): void {
+    effect((onCleanup) => {
+      const canvas = this.canvas()?.nativeElement;
+      if (!canvas) {
+        return;
+      }
+      let gone = false;
+      let made: Stage | null = null;
+      onCleanup(() => {
+        gone = true;
+        made?.dispose();
+        this.stage.set(null);
+      });
+      void this.zone.runOutsideAngular(async () => {
+        try {
+          const { Stage } = await import('./stage/stage');
+          if (!gone) {
+            made = new Stage(canvas, () => this.place(), () => this.zone.run(() => this.failed.set(true)));
+            this.zone.run(() => this.stage.set(made));
+          }
+        } catch (e) {
+          console.warn('Tabuleiro 3D indisponível, usando a vista de cima.', e);
+          this.zone.run(() => this.failed.set(true));
+        }
+      });
+    });
+    destroyRef.onDestroy(() => this.stage()?.dispose());
+
+    const send = (work: (stage: Stage) => void) => effect(() => {
+      const stage = this.stage();
+      if (stage) {
+        this.zone.runOutsideAngular(() => work(stage));
+      }
+    });
+    send((s) => s.setGround({
+      widthM: this.widthM(), heightM: this.heightM(), terrain: this.terrain(), image: this.background(), grid: this.gridEnabled(),
+    }));
+    send((s) => s.resize(this.size().w, this.size().h, this.free()));
+    // Mudar o tamanho do mapa refaz as camadas de quadrados: por isso todas leem columns e rows.
+    send((s) => {
+      this.layout();
+      const revealed = decodeCells(this.revealed());
+      s.setFog(this.fogEnabled() ? (n) => !revealed(n) : null, !this.interactive());
+    });
+    send((s) => (this.layout(), s.setRough(decodeCells(this.difficult()))));
+    send((s) => (this.layout(), this.terrain(), s.setWalls(decodeCells(this.walls()))));
+    send((s) => (this.layout(), s.setStroke(this.stroke(), this.brush()?.tone ?? 'light')));
+    send((s) => (this.layout(), s.setProps(this.props(), this.selectedPropId())));
+    send((s) => s.setPropGhost(this.propGhost()));
+    // O rastro vem antes: ao soltar, a miniatura anda pelo caminho que ele mostrava.
+    send((s) => {
+      const g = this.ghost();
+      s.setTrail(g && { path: g.path, x: g.x / U, y: g.y / U, tone: g.blocked ? 'blocked' : g.danger ? 'danger' : 'ok' }, this.drag()?.tokenId ?? null);
+    });
+    send((s) => s.setTokens(this.tokens(), {
+      activeId: this.activeId(), selectedId: this.selectedId(), targets: this.targets(), draggedId: this.drag()?.tokenId ?? null,
+    }));
+    send((s) => s.setArea(this.area()));
+  }
+
+  private readonly layout = computed(() => this.columns() * 10000 + this.rows());
+
+  /** A cada quadro, leva nomes, números e medida do arrasto para cima das miniaturas. */
+  private place(): void {
+    const stage = this.stage();
+    const layer = this.overlay()?.nativeElement;
+    if (!stage || !layer) {
+      return;
+    }
+    for (const el of Array.from(layer.children) as HTMLElement[]) {
+      const id = el.dataset['anchor'];
+      const at = id && stage.anchor(id);
+      if (at) {
+        const p = el.dataset['spot'] === 'label' ? at.front : el.dataset['spot'] === 'top' ? at.top : at.base;
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      } else if (el.dataset['x']) {
+        const p = stage.screen(Number(el.dataset['x']), Number(el.dataset['y']), 1.7);
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      }
+    }
   }
 
   /** Centro do que está visível, em metros: é onde um token novo aparece. */
   center(): { x: number; y: number } {
+    const free = this.free();
     const { w, h } = this.size();
-    return this.toMeters(w / 2, h / 2);
+    const at = this.toMeters((free.left + w - free.right) / 2, (free.top + h - free.bottom) / 2);
+    return { x: clamp(at.x, 0.75, this.widthM() - 0.75), y: clamp(at.y, 0.75, this.heightM() - 0.75) };
   }
 
   recenter(): void {
+    this.stage()?.recenter(this.free());
+    this.turned.set(false);
     this.camera.set(null);
   }
 
+  /** Gira a câmera em volta do mapa; só existe no 3D. */
+  rotate(radians: number): void {
+    this.stage()?.orbit(radians, 0);
+    this.turned.set(true);
+  }
+
   zoom(factor: number, atX = this.size().w / 2, atY = this.size().h / 2): void {
+    if (this.solid()) {
+      this.stage()?.zoom(factor, atX, atY);
+      this.turned.set(true);
+      return;
+    }
     const v = this.view();
     const k = Math.min(6, Math.max(this.fit().k * 0.5, v.k * factor));
     this.camera.set({ k, x: atX - ((atX - v.x) * k) / v.k, y: atY - ((atY - v.y) * k) / v.k });
@@ -230,10 +401,14 @@ export class BoardComponent {
     this.painting = null;
     this.stroke.set(new Set());
     if (this.grab) {
+      const prop = this.grab.prop;
       this.grab = null;
       this.panned = true; // soltar o botão depois de cancelar não é um clique no vazio
       this.drag.set(null);
-      this.cancelled.emit();
+      this.propGhost.set(null);
+      if (!prop) {
+        this.cancelled.emit();
+      }
     }
   }
 
@@ -247,7 +422,7 @@ export class BoardComponent {
   }
 
   onDown(e: PointerEvent): void {
-    if (!this.interactive() || e.button > 1) {
+    if (!this.interactive() || (e.button > 1 && !this.solid()) || (e.target as Element).closest('button')) {
       return;
     }
     const p = this.local(e);
@@ -256,6 +431,12 @@ export class BoardComponent {
     this.panned = false;
     if (this.pointers.size > 1) {
       this.cancelDrag();
+      this.pinch = this.pinchAngle();
+      return;
+    }
+    this.orbiting = e.button === 2;
+    if (this.orbiting) {
+      this.panned = true;
       return;
     }
     if (this.brush() && e.button === 0) {
@@ -264,7 +445,15 @@ export class BoardComponent {
       return;
     }
     const id = this.tokenAt(e);
-    const token = e.button === 0 && id && !this.aiming() ? this.tokens().find((t) => t.id === id) : null;
+    const free = !this.aiming() && !this.placing();
+    const prop = e.button === 0 && free && this.editingProps() && !id ? this.props().find((x) => x.id === this.propAt(e)) : null;
+    if (prop) {
+      const at = this.toMeters(p.x, p.y);
+      this.grab = { id: prop.id, prop, dx: prop.x - at.x, dy: prop.y - at.y, startX: p.x, startY: p.y };
+      this.propPicked.emit(prop.id);
+      return;
+    }
+    const token = e.button === 0 && id && free ? this.tokens().find((t) => t.id === id) : null;
     if (token) {
       const at = this.toMeters(p.x, p.y);
       this.grab = { id: token.id, dx: token.x - at.x, dy: token.y - at.y, startX: p.x, startY: p.y };
@@ -279,6 +468,16 @@ export class BoardComponent {
       if (this.aiming()) {
         this.hovered.emit({ tokenId: this.tokenAt(e), ...this.toMeters(p.x, p.y) });
       }
+      const type = this.placing();
+      if (type) {
+        this.propGhost.set({ ...type, ...this.snap(this.toMeters(p.x, p.y)), open: false });
+      }
+      return;
+    }
+    if (this.orbiting) {
+      this.stage()?.orbit((before.x - p.x) * 0.006, (before.y - p.y) * 0.005);
+      this.turned.set(true);
+      this.pointers.set(e.pointerId, p);
       return;
     }
     if (this.painting) {
@@ -293,8 +492,12 @@ export class BoardComponent {
       return;
     }
     if (this.grab) {
-      if (this.drag() || Math.hypot(p.x - this.grab.startX, p.y - this.grab.startY) > DRAG_THRESHOLD_PX) {
+      if (this.drag() || this.propGhost() || Math.hypot(p.x - this.grab.startX, p.y - this.grab.startY) > DRAG_THRESHOLD_PX) {
         const at = this.toMeters(p.x, p.y);
+        if (this.grab.prop) {
+          this.propGhost.set({ ...this.grab.prop, ...this.snap({ x: at.x + this.grab.dx, y: at.y + this.grab.dy }) });
+          return;
+        }
         const drag = { tokenId: this.grab.id, x: at.x + this.grab.dx, y: at.y + this.grab.dy };
         this.drag.set(drag);
         this.dragging.emit(drag);
@@ -302,7 +505,7 @@ export class BoardComponent {
       return;
     }
     if (this.pointers.size === 1) {
-      if (this.panned || Math.hypot(p.x - before.x, p.y - before.y) > (this.aiming() ? DRAG_THRESHOLD_PX : 2)) {
+      if (this.panned || Math.hypot(p.x - before.x, p.y - before.y) > (this.aiming() || this.solid() ? DRAG_THRESHOLD_PX : 2)) {
         this.panned = true;
         this.pan(p.x - before.x, p.y - before.y);
         this.pointers.set(e.pointerId, p);
@@ -317,6 +520,11 @@ export class BoardComponent {
       Math.hypot(p.x - other.x, p.y - other.y) / Math.max(1, Math.hypot(before.x - other.x, before.y - other.y)),
       (p.x + other.x) / 2, (p.y + other.y) / 2);
     this.pointers.set(e.pointerId, p);
+    if (this.solid()) {
+      const angle = this.pinchAngle();
+      this.stage()?.orbit(Math.atan2(Math.sin(angle - this.pinch), Math.cos(angle - this.pinch)), 0);
+      this.pinch = angle;
+    }
   }
 
   onUp(e: PointerEvent): void {
@@ -324,7 +532,18 @@ export class BoardComponent {
       return;
     }
     const drag = this.drag();
-    if (this.painting) {
+    const ghost = this.propGhost();
+    if (this.orbiting) {
+      this.orbiting = false;
+    } else if (this.placing() && !this.panned && e.type !== 'pointercancel' && this.pointers.size === 0) {
+      const p = this.local(e);
+      this.propPlaced.emit(this.snap(this.toMeters(p.x, p.y)));
+    } else if (this.grab?.prop && e.type !== 'pointercancel') {
+      if (ghost) {
+        this.propMoved.emit({ id: this.grab.id, x: ghost.x, y: ghost.y });
+      }
+      this.propGhost.set(null);
+    } else if (this.painting) {
       const cells = [...this.stroke()];
       this.painting = null;
       this.stroke.set(new Set());
@@ -339,6 +558,8 @@ export class BoardComponent {
     } else if (drag) {
       this.dropped.emit(drag);
     } else if (!this.grab && !this.panned && this.pointers.size === 0) {
+      // Uma porta responde ao clique a qualquer hora; fora da montagem, os outros objetos são só cenário.
+      this.propPicked.emit(this.propAt(e));
       this.selected.emit(null);
     }
     this.grab = null;
@@ -347,7 +568,31 @@ export class BoardComponent {
 
   /** A captura do ponteiro troca o alvo do evento para o SVG; por isso o ponto é consultado de novo. */
   private tokenAt(e: PointerEvent): string | null {
+    if (this.solid()) {
+      const p = this.local(e);
+      return this.stage()?.tokenAt(p.x, p.y) ?? null;
+    }
     return document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-token]')?.getAttribute('data-token') ?? null;
+  }
+
+  private propAt(e: PointerEvent): string | null {
+    if (this.solid()) {
+      const p = this.local(e);
+      return this.stage()?.propAt(p.x, p.y) ?? null;
+    }
+    return document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-prop]')?.getAttribute('data-prop') ?? null;
+  }
+
+  /** Objetos encaixam no centro ou na borda dos quadrados. */
+  private snap(at: { x: number; y: number }): { x: number; y: number } {
+    const step = this.gridEnabled() ? SQUARE_M / 2 : 0.1;
+    const to = (n: number, max: number) => clamp(Math.round(n / step) * step, 0, max);
+    return { x: to(at.x, this.widthM()), y: to(at.y, this.heightM()) };
+  }
+
+  private pinchAngle(): number {
+    const [a, b] = [...this.pointers.values()];
+    return Math.atan2(b.y - a.y, b.x - a.x);
   }
 
   private dab(at: { x: number; y: number }): void {
@@ -364,6 +609,11 @@ export class BoardComponent {
   }
 
   private pan(dx: number, dy: number): void {
+    if (this.solid()) {
+      this.stage()?.pan(dx, dy);
+      this.turned.set(true);
+      return;
+    }
     const v = this.view();
     this.camera.set({ k: v.k, x: v.x + dx, y: v.y + dy });
   }
@@ -374,6 +624,10 @@ export class BoardComponent {
   }
 
   private toMeters(px: number, py: number): { x: number; y: number } {
+    const stage = this.solid() && this.stage();
+    if (stage) {
+      return stage.at(px, py);
+    }
     const { x, y, k } = this.view();
     return { x: (px - x) / k / U, y: (py - y) / k / U };
   }
@@ -386,3 +640,19 @@ export class BoardComponent {
 
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const m = (meters: number): string => format.format(meters);
+const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
+const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
+
+const FLAT: Record<string, [color: string, w: number, h: number, round: boolean]> = {
+  ARVORE: ['#3f5a2c', 1.5, 1.5, true], ARBUSTO: ['#54753a', 1, 1, true], PEDRA: ['#77727a', 1.1, 1.1, true], COLUNA: ['#8f8a92', 0.95, 0.95, true],
+  PORTA: ['#8a5f3e', 1.5, 0.3, false], TOCHA: ['#ffb054', 0.4, 0.4, true], FOGUEIRA: ['#ff8a3a', 0.9, 0.9, true], BARRIL: ['#6e4b30', 0.75, 0.75, true],
+  CAIXOTE: ['#6e4b30', 0.85, 0.85, false], BAU: ['#c79a4b', 0.9, 0.56, false], MESA: ['#7a5437', 1.4, 0.85, false], ESTANTE: ['#4a3222', 1.4, 0.42, false],
+  ALTAR: ['#8a858c', 1.35, 0.82, false], ESTATUA: ['#a5a0a8', 0.9, 0.9, false], LAPIDE: ['#77727a', 0.62, 0.2, false], CRISTAL: ['#a48cff', 0.7, 0.7, true],
+  POCO: ['#3d5a68', 1.3, 1.3, true], TENDA: ['#8d7a58', 2.4, 2.4, true],
+};
+
+/** O objeto visto de cima. */
+function flatLook(p: Omit<Prop, 'id'>): { color: string; w: number; h: number; round: number; open: boolean } {
+  const [color, w, h, round] = FLAT[p.type] ?? FLAT['CAIXOTE'];
+  return { color, w: w * U, h: h * U, round: round ? w * U : 3, open: p.type === 'PORTA' && p.open };
+}

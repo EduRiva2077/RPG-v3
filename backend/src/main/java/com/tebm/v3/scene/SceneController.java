@@ -1,5 +1,8 @@
 package com.tebm.v3.scene;
 
+import java.util.Arrays;
+import com.tebm.v3.scene.SceneDtos.PropTypeResponse;
+import com.tebm.v3.scene.SceneDtos.PropRequest;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
 import com.tebm.v3.scene.SceneDtos.FogRequest;
@@ -53,6 +56,30 @@ public class SceneController {
     @PostMapping("/scenes/{sceneId}/cells")
     public BoardResponse paint(@PathVariable UUID sceneId, @Valid @RequestBody PaintRequest request) {
         service.paint(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @GetMapping("/scene-props")
+    public List<PropTypeResponse> propTypes() {
+        return Arrays.stream(Prop.Type.values()).map(t -> new PropTypeResponse(t, t.label(), t.solid())).toList();
+    }
+
+    @PostMapping("/scenes/{sceneId}/props")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BoardResponse addProp(@PathVariable UUID sceneId, @Valid @RequestBody PropRequest request) {
+        service.addProp(sceneId, request);
+        return boards.get(sceneId);
+    }
+
+    @PutMapping("/scenes/{sceneId}/props/{propId}")
+    public BoardResponse changeProp(@PathVariable UUID sceneId, @PathVariable UUID propId, @Valid @RequestBody PropRequest request) {
+        service.changeProp(sceneId, propId, request);
+        return boards.get(sceneId);
+    }
+
+    @DeleteMapping("/scenes/{sceneId}/props/{propId}")
+    public BoardResponse removeProp(@PathVariable UUID sceneId, @PathVariable UUID propId) {
+        service.removeProp(sceneId, propId);
         return boards.get(sceneId);
     }
 

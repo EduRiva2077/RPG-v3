@@ -3,6 +3,11 @@ package com.tebm.v3.homebrew;
 import com.tebm.v3.action.Economy;
 import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.compendium.Weapon;
+import com.tebm.v3.power.Pool;
+import com.tebm.v3.power.Power;
+import com.tebm.v3.token.ActiveEffect;
+import com.tebm.v3.token.Condition;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -22,7 +27,8 @@ public final class HomebrewDtos {
     private HomebrewDtos() {
     }
 
-    public record HomebrewResponse(List<Weapon> weapons, List<Spell> spells, List<CustomAttack> attacks) {
+    public record HomebrewResponse(List<Weapon> weapons, List<Spell> spells, List<CustomAttack> attacks,
+                                   List<CustomPower> powers) {
     }
 
     public record WeaponRequest(
@@ -46,6 +52,18 @@ public final class HomebrewDtos {
             @Pattern(regexp = DICE) String dice, boolean healing, boolean addsAbilityModifier,
             @Min(0) @Max(99) int flatBonus, @Size(max = 30) String damageType, @Pattern(regexp = DICE) String scalingDice,
             @NotBlank @Size(max = 4000) String description
+    ) {
+    }
+
+    /** effect.name aparece na mesa; os outros campos do efeito são opcionais. */
+    public record PowerRequest(
+            @NotBlank @Size(max = 80) String name, @NotNull Power.Cost economy, @Min(0) @Max(99) int uses, Pool.Rest recovery,
+            @NotNull Power.Targets targets, @DecimalMin("1.5") @DecimalMax("500") Double rangeM, @NotNull Power.Amount amount,
+            @Pattern(regexp = DICE) String dice, @Min(0) @Max(500) int bonus, @Size(max = 30) String damageType,
+            @Pattern(regexp = ABILITY) String saveAbility, @Min(1) @Max(40) Integer saveDc,
+            @Pattern(regexp = ABILITY) String saveDcAbility, boolean halfOnSave, Condition condition,
+            @Valid ActiveEffect effect, boolean extraAction, @NotNull @Size(max = 12) List<@NotBlank String> classes,
+            @Min(1) @Max(20) int minLevel, @Size(max = 2000) String description
     ) {
     }
 

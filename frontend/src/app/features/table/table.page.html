@@ -4,6 +4,8 @@
     [gridEnabled]="b.scene.gridEnabled" [tokens]="b.tokens" [activeId]="b.scene.activeTokenId"
     [selectedId]="store.selectedId()" [preview]="store.preview()"
     [insets]="insets()" [fogEnabled]="b.scene.fogEnabled" [revealed]="b.scene.revealed" [difficult]="b.scene.difficult"
+    [walls]="b.scene.walls" [props]="b.scene.props" [selectedPropId]="prop()?.id ?? null" [editingProps]="prep() === 'scenery'" [placing]="placing()"
+    (propPicked)="pickProp($event)" (propMoved)="moveProp($event)" (propPlaced)="placeProp($event)"
     [brush]="brush()" (painted)="paint($event)"
     [aiming]="actions.aiming()" [area]="actions.area()" [targets]="actions.highlights()"
     (aimed)="onAim($event)" (hovered)="actions.hover($event)"
@@ -29,7 +31,7 @@
         }
       } @else {
         <button type="button" class="btn primary" [disabled]="!b.tokens.length" (click)="rollingInitiative.set(true)">Iniciar combate</button>
-        @if (spoils()) { <button type="button" class="btn" (click)="givingExperience.set(true)">Dividir XP</button> }
+        @if (spoils() || (master() && b.scene.experienceAwarded)) { <button type="button" class="btn" (click)="givingExperience.set(true)">{{ spoils() ? 'Dividir XP' : 'XP entregue' }}</button> }
       }
       <button type="button" class="btn quiet" [disabled]="!b.canUndo || store.busy()" title="Ctrl+Z" (click)="store.undo()">Desfazer</button>
       <button type="button" class="btn quiet" [class.on]="side() === 'chronicle'" [attr.aria-expanded]="side() === 'chronicle'" (click)="toggleSide('chronicle')">Crônica</button>
@@ -43,6 +45,7 @@
       <button type="button" class="btn quiet" [class.on]="prep() === 'enemies'" (click)="togglePrep('enemies')">Inimigos</button>
       <button type="button" class="btn quiet" [class.on]="prep() === 'character'" (click)="togglePrep('character')">Personagem</button>
       <button type="button" class="btn quiet" [class.on]="prep() === 'terrain'" title="F" (click)="toggleFogTools()">Névoa</button>
+      <button type="button" class="btn quiet" [class.on]="prep() === 'scenery'" (click)="togglePrep('scenery')">Cenário</button>
       <button type="button" class="btn quiet" [class.on]="prep() === 'scene'" (click)="togglePrep('scene')">Cena</button>
     </nav>
   }
@@ -104,6 +107,33 @@
             }
           </div>
         }
+        @case ('scenery') {
+          <h2>Cenário</h2>
+          <div class="stack">
+            <div class="grid2" role="group" aria-label="Paredes">
+              @for (x of wallBrushes; track x.id) {
+                <button type="button" class="btn" [class.on]="wallBrush() === x.id" [attr.aria-pressed]="wallBrush() === x.id" (click)="holdWall(x.id)">{{ x.label }}</button>
+              }
+            </div>
+            <div class="grid3" role="group" aria-label="Objetos">
+              @for (t of propTypes(); track t.id) {
+                <button type="button" class="btn" [class.on]="placing()?.type === t.id" [attr.aria-pressed]="placing()?.type === t.id" (click)="hold(t.id)">{{ t.label }}</button>
+              }
+            </div>
+            @if (prop(); as o) {
+              <h3>{{ propLabel(o.type) }}</h3>
+              <div class="grid2">
+                <button type="button" class="btn" title="R" [disabled]="store.busy()" (click)="turnProp()">Girar</button>
+                @if (o.type === 'PORTA') {
+                  <button type="button" class="btn" [disabled]="store.busy()" (click)="changeProp(o, { open: !o.open })">{{ o.open ? 'Fechar' : 'Abrir' }}</button>
+                }
+                <button type="button" class="btn" title="Delete" [disabled]="store.busy()" (click)="removeProp()">Tirar</button>
+              </div>
+            }
+            <p class="muted">{{ placing() ? 'Clique no mapa para colocar. R gira, Esc larga.' : wallBrush() ? 'Arraste no mapa. Cada arrasto pode ser desfeito.'
+              : 'Paredes e portas fechadas impedem passagem e visão. Arraste um objeto para mudar de lugar; durante o jogo, clique numa porta para abrir.' }}</p>
+          </div>
+        }
         @case ('scene') {
           <h2>Cena</h2>
           <tebm-scene-form [scene]="b.scene" [busy]="store.busy()" (save)="saveScene($event)" />
@@ -156,6 +186,7 @@
                   <p class="muted">Nível {{ t.level }}, proficiência {{ signed(t.proficiencyBonus) }}@if (t.slots.length) {, CD de magia {{ t.spellSaveDc }}}</p>
                 }
                 <p class="muted">Resistências: @for (a of t.abilities; track a.code) {{{ a.code }} {{ signed(a.save) }}{{ $last ? '' : ', ' }}}</p>
+                @if (defenses(t); as d) { <p class="muted">{{ d }}.</p> }
                 @if (t.conditions.length) {
                   <h3>Condições</h3>
                   <p>@for (c of t.conditions; track c.id) {{{ c.label }}{{ $last ? '' : ', ' }}}</p>
@@ -176,6 +207,7 @@
         [busy]="store.busy()" [sheetOpen]="side() === 'sheet'" [actionOpen]="side() === 'action'"
         (action)="toggleSide('action')" (standUp)="turnAction('STAND_UP')" (deathSave)="deathSave($event)"
         (concentrationSave)="concentrationSave($event)" (endConcentration)="endConcentration()"
+        (exhaustion)="setExhaustion($event)" (addEffect)="addEffect($event)" (removeEffect)="removeEffect($event)"
         (hitPoints)="changeHitPoints($event)" (temporary)="temporaryHitPoints($event)" (setConditions)="changeConditions($event)" (sheet)="toggleSide('sheet')"
         (toggleHidden)="toggleHidden()" (remove)="removeSelected()" />
     } @else if (!b.tokens.length) {
@@ -184,6 +216,11 @@
   </div>
 
   <div class="panel zoom" role="group" aria-label="Zoom">
+    <button type="button" class="btn quiet" [attr.aria-pressed]="view.solid()" [title]="view.solid() ? 'Ver de cima, em 2D' : 'Ver em 3D'" (click)="view.set(!view.solid())">{{ view.solid() ? '3D' : '2D' }}</button>
+    @if (map.solid()) {
+      <button type="button" class="btn quiet" aria-label="Girar para a esquerda" title="Q, ou arraste com o botão direito" (click)="map.rotate(-0.3927)">↺</button>
+      <button type="button" class="btn quiet" aria-label="Girar para a direita" title="E, ou arraste com o botão direito" (click)="map.rotate(0.3927)">↻</button>
+    }
     <button type="button" class="btn quiet" aria-label="Aproximar" (click)="map.zoom(1.3)">+</button>
     <button type="button" class="btn quiet" aria-label="Afastar" (click)="map.zoom(1 / 1.3)">−</button>
     <button type="button" class="btn quiet" [disabled]="!map.moved()" (click)="map.recenter()">Ver tudo</button>

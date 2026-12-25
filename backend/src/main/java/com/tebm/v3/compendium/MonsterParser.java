@@ -1,5 +1,10 @@
 package com.tebm.v3.compendium;
 
+import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.HashSet;
+import com.tebm.v3.token.Condition;
+import com.tebm.v3.token.Defenses;
 import com.tebm.v3.compendium.SourceText.Line;
 import com.tebm.v3.token.AbilityScores;
 import com.tebm.v3.token.Attack;
@@ -34,6 +39,8 @@ final class MonsterParser {
     private static final Pattern DAMAGE = Pattern.compile(
             "\\d+ \\((\\d+d\\d+)(?: ?([+–−-]) ?(\\d+))?\\)(?: pontos)? de dano (?:de )?(\\p{L}+)");
 
+    private static final Pattern CONDITION_IMMUNITY = Pattern.compile(
+            "(?i)Imunidades? a Condiç(?:ão|ões):?(.{0,200}?)(?=Sentidos|Idiomas|Nível de Desafio|$)");
     private static final Pattern FLAT = Pattern.compile("^(\\d+) de dano (?:de )?(\\p{L}+)");
 
     private MonsterParser() {
@@ -109,8 +116,40 @@ final class MonsterParser {
                 Integer.parseInt(ac.group(1)), Integer.parseInt(hp.group(1)), SourceText.metres(speed.group(1)),
                 scoresAt > cut ? stats.substring(cut + 12, scoresAt).strip() : speed.group(1) + " m",
                 new AbilityScores(scores[0], scores[1], scores[2], scores[3], scores[4], scores[5]),
-                challenge, experience, proficiency(challenge), saves, attacks(text),
+                challenge, experience, proficiency(challenge), saves, attacks(text), defenses(stats, text),
                 details.length() > 3900 ? details.substring(0, 3900) + "…" : details, block.getFirst().page()));
+    }
+
+    /** "Resistência a Dano fogo; cortante de armas não-mágicas": a ressalva só alcança os tipos físicos. */
+    private static Defenses defenses(String stats, String text) {
+        String block = stats.substring(0, Math.min(stats.length(), 1400));
+        Set<String> conditions = new HashSet<>();
+        Matcher immune = CONDITION_IMMUNITY.matcher(block);
+        if (immune.find()) {
+            String list = SourceText.plain(immune.group(1));
+            for (Condition c : Condition.values()) {
+                if (list.contains(SourceText.plain(c.label()))) {
+                    conditions.add(c.name());
+                }
+            }
+            if (list.contains("exaust")) {
+                conditions.add(Defenses.EXHAUSTION);
+            }
+        }
+        String all = damage(block, "Resistências?") + damage(block, "Imunidades?") + damage(block, "Vulnerabilidades?");
+        return new Defenses(types(damage(block, "Resistências?")), types(damage(block, "Imunidades?")),
+                types(damage(block, "Vulnerabilidades?")), SourceText.plain(all).matches(".*nao[- ]?magic.*"),
+                text.contains("Resistência à Magia."), conditions);
+    }
+
+    private static String damage(String block, String kind) {
+        Matcher m = Pattern.compile("(?i)" + kind + " (?:a|à) (?:Danos?|" + String.join("|", Defenses.TYPES) + ")\\b:?(.{0,200}?)"
+                + "(?=(?:Resistências?|Imunidades?|Vulnerabilidades?) (?:a|à)|Sentidos|Idiomas|Nível de Desafio|$)").matcher(block);
+        return m.find() ? m.group() : "";
+    }
+
+    private static Set<String> types(String list) {
+        return Defenses.TYPES.stream().filter(t -> list.toLowerCase().contains(t)).collect(Collectors.toSet());
     }
 
     private static List<Attack> attacks(String text) {

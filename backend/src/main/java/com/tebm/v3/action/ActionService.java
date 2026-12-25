@@ -1,5 +1,11 @@
 package com.tebm.v3.action;
 
+import java.util.stream.Collectors;
+import com.tebm.v3.token.Defenses;
+import com.tebm.v3.token.ActiveEffect;
+import com.tebm.v3.action.Riders.Rider;
+import com.tebm.v3.action.ActionDtos.PowerOption;
+import com.tebm.v3.action.ActionDtos.DamagePart;
 import com.tebm.v3.action.ActionDtos.Area;
 import com.tebm.v3.action.ActionDtos.AttackPreview;
 import com.tebm.v3.action.ActionDtos.AttackRequest;
@@ -48,9 +54,11 @@ public class ActionService {
     private final ChronicleService chronicle;
     private final Arsenal arsenal;
     private final Attacks attacks;
+    private final Powers powers;
 
     ActionService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Arsenal arsenal,
-                  Attacks attacks) {
+                  Attacks attacks, Powers powers) {
+        this.powers = powers;
         this.scenes = scenes;
         this.tokens = tokens;
         this.chronicle = chronicle;
@@ -68,7 +76,9 @@ public class ActionService {
         return new OptionsResponse(options, spells, budget.kiMax() == 0 && !budget.charged() ? null : new Turn(
                 token.getTurnUse().action() != null, token.getTurnUse().attacksLeft(), budget.attacksPerAction(),
                 token.getTurnUse().bonusUsed(), token.getTurnUse().reactionUsed(), budget.kiMax() - token.getKiUsed(),
-                budget.kiMax()));
+                budget.kiMax()),
+                powers.of(attacks.characterOf(token)).stream().map(p -> new PowerOption(p,
+                        p.pool() == null ? 0 : token.resourceUsed(p.pool().id()), PowerService.refusal(token, p, p.cost(), budget))).toList());
     }
 
     private TurnBudget budget(Scene scene, Token token) {
@@ -76,6 +86,10 @@ public class ActionService {
     }
 
     private String spellRefusal(Token token, Spell spell, TurnBudget budget) {
+        ActiveEffect block = token.getEffects().stream().filter(ActiveEffect::blocksSpells).findFirst().orElse(null);
+        if (block != null) {
+            return "Não dá para conjurar sob " + block.name();
+        }
         PlayerCharacter character = attacks.characterOf(token);
         String sheet = character == null ? null
                 : CharacterRules.spellRefusal(character.getSheet(), character.getLevel(), spell);
@@ -98,12 +112,14 @@ public class ActionService {
         Token attacker = tokens.require(sceneId, r.attackerId());
         Token target = tokens.require(sceneId, r.targetId());
         Spell spell = r.spellId() == null ? null : arsenal.spell(r.spellId());
-        AttackOption option = spell != null ? AttackOption.plain(spellAttack(attacker, spell, r.slotLevel()))
+        PlayerCharacter character = attacks.characterOf(attacker);
+        AttackOption option = spell != null ? AttackOption.spell(spellAttack(attacker, spell, r.slotLevel()))
                 : weaponAttack(attacker, r.attack());
         TurnBudget budget = budget(scene, attacker);
         String refusal = spell != null ? spellRefusal(attacker, spell, budget) : budget.refusal(option);
-        AttackPreview preview = AttackRules.preview(scene, attacker, target,
-                tokens.findBySceneIdOrderByCreatedAt(sceneId), option, r.cover(), r.forceMode());
+        List<Token> all = tokens.findBySceneIdOrderByCreatedAt(sceneId);
+        AttackPreview preview = AttackRules.preview(scene, attacker, target, all, option, r.cover(), r.forceMode(),
+                Riders.criticalFrom(character, option));
         if (refusal != null) {
             preview = preview.refused(refusal);
         }
@@ -125,19 +141,83 @@ public class ActionService {
             chronicle.record(scene, text + (roll.d20() == 1 ? "falha crítica." : "errou."), attacker);
             commit(attacker, spell, r.slotLevel(), r.spendSlot());
             spend(budget, option, spell);
+            attacker.attacked();
             return new AttackResponse(preview, roll, null, null);
         }
-        if (r.damageDice() == null && roll.dice() != null) {
+        boolean ownTurn = budget.ownTurn();
+        List<Rider> riders = Riders.of(character, attacker, target, option, preview.melee(), preview.mode(),
+                        AttackRules.flanked(scene, attacker, target, all), roll.critical()).stream()
+                .filter(x -> !(x.once() && ownTurn && attacker.getTurnUse().once().contains(x.id()))).toList();
+        List<DamagePart> parts = parts(preview, roll, option, riders, target.currentDefenses(), r.forceFactor());
+        roll = roll.with(parts);
+        if (r.damageDice() == null && parts.stream().anyMatch(p -> p.dice() != null)) {
             return new AttackResponse(preview, roll, null, null);
         }
         requireSlot(attacker, spell, r.slotLevel(), r.spendSlot());
-        int damage = Math.max(0, (r.damageDice() == null ? 0 : r.damageDice()) + roll.damageBonus());
+        Map<String, Integer> extra = r.extraDamage() == null ? Map.of() : r.extraDamage();
+        List<Rider> used = riders.stream().filter(x -> x.optional() && extra.containsKey(x.id())).toList();
+        if (used.stream().filter(x -> x.slot() > 0).count() > 1) {
+            throw new RuleViolationException("Um espaço de magia por Destruição Divina.");
+        }
+        int damage = 0;
+        for (DamagePart p : parts) {
+            int dice = p == parts.getFirst() ? r.damageDice() == null ? 0 : r.damageDice() : extra.getOrDefault(p.id(), 0);
+            if (!p.optional() || extra.containsKey(p.id())) {
+                damage += (int) (Math.max(0, dice + p.bonus()) * p.factor());
+            }
+        }
+        String defenses = r.forceFactor() != null ? "" : String.join("", parts.stream()
+                .filter(p -> !p.optional() || extra.containsKey(p.id())).filter(p -> p.factor() != 1)
+                .map(p -> TokenService.defenseMessage(p.factor(), p.type())).distinct().toList());
         chronicle.record(scene, text + (roll.critical() ? "acerto crítico! " : "acertou. ")
-                + TokenService.damageMessage(target, damage, roll.critical()), attacker, target);
+                + String.join("", used.stream().map(x -> x.label() + ". ").toList())
+                + TokenService.damageMessage(target, damage, roll.critical()) + defenses, attacker, target);
         commit(attacker, spell, r.slotLevel(), r.spendSlot());
         spend(budget, option, spell);
+        attacker.attacked();
+        for (Rider x : used) {
+            if (x.pool() != null) {
+                attacker.setResourceUsed(x.pool(), attacker.resourceUsed(x.pool()) + 1);
+            }
+            if (x.slot() > 0) {
+                attacker.setSlotsUsed(x.slot(), attacker.slotsUsed(x.slot()) + 1);
+            }
+        }
+        if (scene.inCombat() && ownTurn) {
+            attacker.setTurnUse(attacker.getTurnUse().withOnce(used.stream().filter(Rider::once).map(Rider::id)
+                    .collect(Collectors.toSet())));
+        }
         target.damage(damage, roll.critical());
         return new AttackResponse(preview, roll, damage, null);
+    }
+
+    /**
+     * Parcelas do dano. O ataque de tipos misturados ("cortante + fogo") só se divide quando as defesas do alvo tratam
+     * os tipos de modo diferente.
+     */
+    private static List<DamagePart> parts(AttackPreview preview, AttackRoll roll, AttackOption option, List<Rider> riders,
+                                          Defenses defenses, Double forced) {
+        List<DamagePart> parts = new ArrayList<>();
+        String type = preview.damageType();
+        Double whole = forced != null ? forced : defenses.factor(type, option.magical());
+        String[] dice = roll.dice() == null ? new String[0] : roll.dice().split(" \\+ ");
+        String[] types = type == null ? new String[0] : type.split(" \\+ ");
+        if (whole != null || dice.length != types.length) {
+            parts.add(new DamagePart("ataque", preview.name(), roll.dice(), roll.damageBonus(), type, whole == null ? 1 : whole, false, true));
+        } else {
+            for (int i = 0; i < dice.length; i++) {
+                parts.add(new DamagePart(i == 0 ? "ataque" : "ataque-" + i, preview.name(), dice[i], i == 0 ? roll.damageBonus() : 0,
+                        types[i], defenses.factor(types[i], option.magical()), false, true));
+            }
+        }
+        for (Rider x : riders) {
+            boolean doubled = roll.critical() && !x.id().equals("brutal");
+            // Radiante e outros tipos vindos de poderes são mágicos; os do tipo da arma seguem a arma.
+            Double factor = forced != null ? forced : defenses.factor(x.type(), option.magical());
+            parts.add(new DamagePart(x.id(), x.label(), doubled ? AttackRules.doubled(x.dice()) : x.dice(), 0, x.type(),
+                    factor == null ? 1 : factor, x.optional(), x.selected()));
+        }
+        return parts;
     }
 
     private static void spend(TurnBudget budget, AttackOption option, Spell spell) {
@@ -193,9 +273,12 @@ public class ActionService {
                         .append(Math.min(rolled, target.getMaxHitPoints() - target.getHitPoints())).append(" PV.");
                 effects.add(() -> target.heal(rolled));
             } else {
-                int damage = !Boolean.TRUE.equals(saved) ? rolled : spell.halfOnSave() ? rolled / 2 : 0;
-                if (damage > 0) {
-                    text.append(' ').append(TokenService.damageMessage(target, damage, false));
+                int base = !Boolean.TRUE.equals(saved) ? rolled : spell.halfOnSave() ? rolled / 2 : 0;
+                double factor = r.ignoreDefenses() ? 1 : t.factor();
+                int damage = (int) (base * factor);
+                if (base > 0) {
+                    text.append(' ').append(TokenService.damageMessage(target, damage, false))
+                            .append(TokenService.defenseMessage(factor, spell.damageType()));
                     effects.add(() -> target.damage(damage, false));
                 }
             }
@@ -249,7 +332,7 @@ public class ActionService {
                     throw new RuleViolationException("Não dá para descansar no meio do combate.");
                 }
                 chronicle.record(scene, token.getName() + " fez um descanso curto.", token);
-                token.shortRest();
+                token.shortRest(powers.shortRestPools(attacks.characterOf(token)));
             }
             // Surto de Ação, Velocidade e o que mais o Mestre autorizar
             case EXTRA_ACTION -> {
@@ -267,8 +350,8 @@ public class ActionService {
         if (!token.getConditions().contains(Condition.CAIDO)) {
             throw new RuleViolationException(token.getName() + " não está caído.");
         }
-        double cost = token.getSpeedM() / 2;
-        if (token.getConditions().stream().anyMatch(Condition::preventsMovement) || token.getSpeedM() == 0) {
+        double cost = token.currentSpeedM() / 2;
+        if (token.getConditions().stream().anyMatch(Condition::preventsMovement) || token.currentSpeedM() == 0) {
             throw new RuleViolationException(token.getName() + " não consegue se levantar com deslocamento 0.");
         }
         if (scene.inCombat() && token.getMovementUsedM() + cost > token.movementAllowanceM() + 0.001) {
@@ -347,6 +430,7 @@ public class ActionService {
             distance = targets.stream().filter(t -> !t.getId().equals(caster.getId()))
                     .mapToDouble(t -> AttackRules.distance(scene, caster, t)).max().orElse(0);
         }
+        String ability = spellAbility(caster, spell);
         String reason = AttackRules.incapacity(caster);
         if (reason == null) {
             reason = spellRefusal(caster, spell, budget(scene, caster));
@@ -359,24 +443,32 @@ public class ActionService {
         }
         String ends = spell.concentration() && caster.getConcentration() != null ? caster.getConcentration() : null;
         return new SpellPreview(spell.name(), Math.round(distance * 10) / 10.0, reason == null, reason, area,
-                targets.stream().map(t -> spellTarget(spell, t)).toList(), spell.saveAbility(), caster.spellSaveDc(),
+                targets.stream().map(t -> spellTarget(spell, t)).toList(), spell.saveAbility(), 8 + caster.spellAttackBonus(ability),
                 spell.halfOnSave(), dice(spell, caster, r.slotLevel()),
-                spell.flatBonus() + (spell.addsAbilityModifier() ? caster.getAbilities().modifier(caster.spellAbility()) : 0),
+                spell.flatBonus() + (spell.addsAbilityModifier() ? caster.getAbilities().modifier(ability) : 0),
                 spell.damageType(), spell.healing(), ends);
     }
 
+    /** Em multiclasse, cada magia usa a habilidade da classe que a conhece. */
+    private String spellAbility(Token caster, Spell spell) {
+        PlayerCharacter character = attacks.characterOf(caster);
+        String ability = character == null ? null
+                : CharacterRules.spellAbility(character.getSheet(), character.getLevel(), spell);
+        return ability == null ? caster.spellAbility() : ability;
+    }
+
     private static SpellTarget spellTarget(Spell spell, Token t) {
+        Double known = spell.healing() ? Double.valueOf(1) : t.currentDefenses().factor(spell.damageType(), true);
+        double factor = known == null ? 1 : known;
         if (spell.saveAbility() == null) {
-            return new SpellTarget(t.getId(), t.getName(), null, false, null);
+            return new SpellTarget(t.getId(), t.getName(), null, false, null, factor);
         }
         boolean physical = spell.saveAbility().equals("FOR") || spell.saveAbility().equals("DES");
         boolean autoFail = physical && (t.getHitPoints() == 0 || t.getConditions().stream().anyMatch(c ->
                 c == Condition.ATORDOADO || c == Condition.INCONSCIENTE || c == Condition.PARALISADO
                         || c == Condition.PETRIFICADO));
-        String note = autoFail ? "Falha automática"
-                : spell.saveAbility().equals("DES") && t.getConditions().contains(Condition.IMPEDIDO) ? "Desvantagem: impedido"
-                : spell.saveAbility().equals("DES") && t.getStance() == Stance.ESQUIVANDO ? "Vantagem: esquivando" : null;
-        return new SpellTarget(t.getId(), t.getName(), t.saveBonus(spell.saveAbility()), autoFail, note);
+        String note = autoFail ? "Falha automática" : AttackRules.saveNote(t, spell.saveAbility(), true);
+        return new SpellTarget(t.getId(), t.getName(), t.saveBonus(spell.saveAbility()), autoFail, note, factor);
     }
 
     /** Dados da magia no nível em que está sendo conjurada. */
@@ -407,13 +499,13 @@ public class ActionService {
         return options.get(index);
     }
 
-    private static Attack spellAttack(Token attacker, Spell spell, Integer slotLevel) {
+    private Attack spellAttack(Token attacker, Spell spell, Integer slotLevel) {
         if (!spell.attackRoll()) {
             throw new RuleViolationException(spell.name() + " não usa jogada de ataque.");
         }
         boolean touch = spell.rangeM() != null && spell.rangeM() <= 1.5;
         return new Attack(spell.name(), touch ? 1.5 : null, touch ? null : spell.rangeM(), null,
-                attacker.spellAttackBonus(), dice(spell, attacker, slotLevel), spell.flatBonus(), spell.damageType());
+                attacker.spellAttackBonus(spellAbility(attacker, spell)), dice(spell, attacker, slotLevel), spell.flatBonus(), spell.damageType());
     }
 
     private static void requireSlot(Token caster, Spell spell, Integer slotLevel, boolean spend) {

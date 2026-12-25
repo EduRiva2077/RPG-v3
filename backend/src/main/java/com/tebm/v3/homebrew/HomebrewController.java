@@ -4,6 +4,7 @@ import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.compendium.Weapon;
 import com.tebm.v3.homebrew.HomebrewDtos.AttackRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.HomebrewResponse;
+import com.tebm.v3.homebrew.HomebrewDtos.PowerRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.SpellRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.WeaponRequest;
 import jakarta.validation.Valid;
@@ -66,6 +67,17 @@ public class HomebrewController {
 
     @PutMapping("/attacks/{id}")
     public CustomAttack editAttack(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody AttackRequest request) {
+        return arsenal.save(campaignId, id, request);
+    }
+
+    @PostMapping("/powers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CustomPower createPower(@PathVariable UUID campaignId, @Valid @RequestBody PowerRequest request) {
+        return arsenal.save(campaignId, null, request);
+    }
+
+    @PutMapping("/powers/{id}")
+    public CustomPower editPower(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody PowerRequest request) {
         return arsenal.save(campaignId, id, request);
     }
 

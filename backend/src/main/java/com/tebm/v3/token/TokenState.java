@@ -1,6 +1,7 @@
 package com.tebm.v3.token;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -8,6 +9,7 @@ import java.util.UUID;
 public record TokenState(
         UUID id, double x, double y, int hitPoints, double movementUsedM, double extraMovementM, Stance stance,
         Set<Condition> conditions, List<Integer> slotsUsed, int deathSuccesses, int deathFailures,
-        String concentration, Integer concentrationDc, int temporaryHitPoints, int kiUsed, TurnUse turnUse
+        String concentration, Integer concentrationDc, int temporaryHitPoints, int kiUsed, TurnUse turnUse,
+        int exhaustion, Map<String, Integer> resourcesUsed, List<ActiveEffect> effects
 ) {
 }

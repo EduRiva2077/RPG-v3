@@ -15,7 +15,7 @@ import java.util.UUID;
 @Table(name = "campaign_homebrew")
 class Homebrew {
 
-    enum Kind { WEAPON, SPELL, ATTACK }
+    enum Kind { WEAPON, SPELL, ATTACK, POWER }
 
     @Id
     private UUID id;

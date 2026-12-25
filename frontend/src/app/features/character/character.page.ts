@@ -9,7 +9,8 @@ import { Api, assetUrl, errorMessage } from '../../core/api';
 import { Character, CharacterRequest, CharacterSheet, Feature, Forge, SheetCheck } from '../../core/character.models';
 import { Compendium, damageText, signed, spellLevel } from '../../core/compendium';
 import { ICONS } from '../../core/icons';
-import { AbilityScores, SIZES } from '../../core/models';
+import { DefensesFormComponent } from '../../core/defenses-form.component';
+import { AbilityScores, NO_DEFENSES, SIZES } from '../../core/models';
 import { Option, PickerComponent } from '../../core/picker.component';
 import { LevelUpComponent } from './level-up.component';
 
@@ -33,12 +34,15 @@ const EMPTY: CharacterSheet = {
   maxHitPoints: 10, speedM: 9, armor: 'NENHUMA', shield: false, armorClassBonus: 0, armorClassOverride: null, fightingStyle: null,
   attacksPerAction: null, weapons: [], spells: [], attacks: [], skills: [], expertise: [], extraProficiencies: [],
   extraWeapons: [], anySpell: false, story: {}, notes: null,
+  otherClasses: [], powers: [], defenses: NO_DEFENSES,
 };
+
+type PickField = 'weapons' | 'spells' | 'attacks' | 'extraWeapons' | 'powers';
 
 /** Ficha completa de um personagem. Tudo que é calculado vem do backend a cada mudança. */
 @Component({
   selector: 'tebm-character-page',
-  imports: [FormsModule, LevelUpComponent, PickerComponent, RouterLink],
+  imports: [DefensesFormComponent, FormsModule, LevelUpComponent, PickerComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './character.page.html',
   styleUrl: './character.page.scss',
@@ -78,15 +82,15 @@ export class CharacterPage implements OnInit {
   level = 1;
   experience = 0;
   /** Sinais só do que os seletores precisam reagir. */
-  readonly picked = signal<Pick<CharacterSheet, 'weapons' | 'spells' | 'attacks' | 'extraWeapons'>>({
-    weapons: [], spells: [], attacks: [], extraWeapons: [],
+  readonly picked = signal<Pick<CharacterSheet, PickField>>({
+    weapons: [], spells: [], attacks: [], extraWeapons: [], powers: [],
   });
 
   readonly options = toSignal(this.compendium.sheetOptions.pipe(catchError(() => of(null))), { initialValue: null });
   readonly classes = toSignal(this.compendium.classes.pipe(catchError(() => of([]))), { initialValue: [] });
   private readonly bookWeapons = toSignal(this.compendium.weapons.pipe(catchError(() => of([]))), { initialValue: [] });
   private readonly bookSpells = toSignal(this.compendium.spells.pipe(catchError(() => of([]))), { initialValue: [] });
-  readonly forge = signal<Forge>({ weapons: [], spells: [], attacks: [] });
+  readonly forge = signal<Forge>({ weapons: [], spells: [], attacks: [], powers: [] });
 
   /** Exceções de proficiência: qualquer arma pode ser liberada. */
   readonly anyWeapon = computed<Option[]>(() => [...this.forge().weapons, ...this.bookWeapons()]
@@ -96,6 +100,16 @@ export class CharacterPage implements OnInit {
     .map((s) => ({ id: s.id, label: s.name, hint: spellLevel(s.level) })), this.check()?.spells));
   readonly attackOptions = computed(() => block(this.forge().attacks
     .map((a) => ({ id: a.id, label: a.name, hint: damageText(a) })), this.check()?.attacks));
+  readonly powerOptions = computed(() => block(this.forge().powers
+    .map((p) => ({ id: p.id, label: p.name, hint: p.uses ? `${p.uses} por descanso` : 'À vontade' })), this.check()?.powers));
+  /** Características agrupadas por classe e subclasse. */
+  readonly featureGroups = computed(() => {
+    const groups = new Map<string, Feature[]>();
+    for (const f of this.features()) {
+      groups.set(f.source, [...(groups.get(f.source) ?? []), f]);
+    }
+    return [...groups].map(([source, items]) => ({ source, items }));
+  });
 
   constructor() {
     this.changes.pipe(
@@ -126,7 +140,8 @@ export class CharacterPage implements OnInit {
     this.s = structuredClone(c.sheet);
     this.level = c.level;
     this.experience = c.experience;
-    this.picked.set({ weapons: c.sheet.weapons, spells: c.sheet.spells, attacks: c.sheet.attacks, extraWeapons: c.sheet.extraWeapons });
+    this.picked.set({ weapons: c.sheet.weapons, spells: c.sheet.spells, attacks: c.sheet.attacks, extraWeapons: c.sheet.extraWeapons,
+      powers: c.sheet.powers });
     this.dirty.set(false);
     this.changes.next();
     this.api.features(c.id).pipe(catchError(() => of([]))).subscribe((f) => this.features.set(f));
@@ -165,7 +180,7 @@ export class CharacterPage implements OnInit {
     this.touch();
   }
 
-  pick(field: 'weapons' | 'spells' | 'attacks' | 'extraWeapons', ids: string[]): void {
+  pick(field: PickField, ids: string[]): void {
     this.picked.update((p) => ({ ...p, [field]: ids }));
     this.touch();
   }
@@ -183,12 +198,42 @@ export class CharacterPage implements OnInit {
     return this.classes().find((c) => c.id === this.s.characterClass);
   }
 
+  /** A lista do livro, mais o texto que a ficha já tinha. */
+  subclasses(classId: string | null, current: string | null): string[] {
+    const list = this.classes().find((c) => c.id === classId)?.subclasses ?? [];
+    return current && !list.includes(current) ? [current, ...list] : list;
+  }
+
+  freeClasses(own: string) {
+    const taken = [this.s.characterClass, ...this.s.otherClasses.map((c) => c.characterClass)];
+    return this.classes().filter((c) => c.id === own || !taken.includes(c.id));
+  }
+
+  addClass(): void {
+    this.s.otherClasses = [...this.s.otherClasses, { characterClass: this.freeClasses('')[0].id, subclass: null, level: 1 }];
+    this.level = Math.min(20, this.level + 1);
+    this.touch();
+  }
+
+  removeClass(index: number): void {
+    const [gone] = this.s.otherClasses.splice(index, 1);
+    this.s.otherClasses = [...this.s.otherClasses];
+    this.level = Math.max(1, this.level - (gone.level || 0));
+    this.touch();
+  }
+
+  mainLevel(): number {
+    return (this.level || 0) - this.s.otherClasses.reduce((sum, c) => sum + (c.level || 0), 0);
+  }
+
   usesStyle(): boolean {
-    return ['GUERREIRO', 'PALADINO', 'PATRULHEIRO'].includes(this.s.characterClass ?? '') || !!this.s.fightingStyle;
+    return [this.s.characterClass, ...this.s.otherClasses.map((c) => c.characterClass)]
+      .some((c) => ['GUERREIRO', 'PALADINO', 'PATRULHEIRO'].includes(c ?? '')) || !!this.s.fightingStyle;
   }
 
   exceptions(): boolean {
     return this.s.anySpell || !!this.s.attacksPerAction || !!this.s.armorClassOverride
+      || this.s.defenses !== NO_DEFENSES && this.s.defenses.resist.length + this.s.defenses.immune.length + this.s.defenses.vulnerable.length > 0
       || this.s.extraProficiencies.length + this.s.extraWeapons.length > 0;
   }
 

@@ -1,5 +1,7 @@
 package com.tebm.v3.token;
 
+import com.tebm.v3.token.TokenDtos.ResourceRequest;
+import com.tebm.v3.token.TokenDtos.ExhaustionRequest;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
 import com.tebm.v3.token.TokenDtos.TravelerResponse;
@@ -79,7 +81,7 @@ public class TokenController {
     @PostMapping("/scenes/{sceneId}/tokens/{tokenId}/hit-points")
     public BoardResponse hitPoints(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
                                    @Valid @RequestBody HitPointsRequest request) {
-        service.changeHitPoints(sceneId, tokenId, request.delta());
+        service.changeHitPoints(sceneId, tokenId, request.delta(), request.damageType(), request.magical());
         return boards.get(sceneId);
     }
 
@@ -87,6 +89,33 @@ public class TokenController {
     public BoardResponse temporaryHitPoints(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
                                             @Valid @RequestBody TemporaryHitPointsRequest request) {
         service.gainTemporaryHitPoints(sceneId, tokenId, request.amount());
+        return boards.get(sceneId);
+    }
+
+    @PutMapping("/scenes/{sceneId}/tokens/{tokenId}/exhaustion")
+    public BoardResponse exhaustion(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
+                                    @Valid @RequestBody ExhaustionRequest request) {
+        service.setExhaustion(sceneId, tokenId, request.level());
+        return boards.get(sceneId);
+    }
+
+    @PutMapping("/scenes/{sceneId}/tokens/{tokenId}/resources")
+    public BoardResponse resources(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
+                                   @Valid @RequestBody ResourceRequest request) {
+        service.setResource(sceneId, tokenId, request.pool(), request.used());
+        return boards.get(sceneId);
+    }
+
+    @PostMapping("/scenes/{sceneId}/tokens/{tokenId}/effects")
+    public BoardResponse addEffect(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
+                                   @Valid @RequestBody ActiveEffect effect) {
+        service.addEffect(sceneId, tokenId, effect);
+        return boards.get(sceneId);
+    }
+
+    @DeleteMapping("/scenes/{sceneId}/tokens/{tokenId}/effects/{effectId}")
+    public BoardResponse removeEffect(@PathVariable UUID sceneId, @PathVariable UUID tokenId, @PathVariable String effectId) {
+        service.removeEffect(sceneId, tokenId, effectId);
         return boards.get(sceneId);
     }
 

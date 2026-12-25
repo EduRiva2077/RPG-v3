@@ -1,5 +1,7 @@
 package com.tebm.v3.character;
 
+import com.tebm.v3.token.AbilityScores;
+
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -37,6 +39,40 @@ public enum CharacterClass {
         static final Set<String> ARCANE = Set.of("adaga", "dardo", "funda", "bordao", "beste-leve");
         static final Set<String> DRUID = Set.of("porrete", "adaga", "dardo", "azagaia", "maca", "bordao", "cimitarra",
                 "foice-curta", "funda", "lanca");
+    }
+
+    /** Multiclasse, capítulo 6: mínimo de 13 em todas de um dos grupos. */
+    private List<List<String>> requirements() {
+        return switch (this) {
+            case BARBARO -> List.of(List.of("FOR"));
+            case BARDO, BRUXO, FEITICEIRO -> List.of(List.of("CAR"));
+            case CLERIGO, DRUIDA -> List.of(List.of("SAB"));
+            case GUERREIRO -> List.of(List.of("FOR"), List.of("DES"));
+            case LADINO -> List.of(List.of("DES"));
+            case MAGO -> List.of(List.of("INT"));
+            case MONGE, PATRULHEIRO -> List.of(List.of("DES", "SAB"));
+            case PALADINO -> List.of(List.of("FOR", "CAR"));
+        };
+    }
+
+    /** null quando os valores permitem combinar esta classe com outra. */
+    public String multiclassRefusal(AbilityScores a) {
+        return requirements().stream().anyMatch(all -> all.stream().allMatch(code -> a.score(code) >= 13)) ? null
+                : "Multiclasse com " + label + " exige 13 em "
+                        + String.join(" ou ", requirements().stream().map(all -> String.join(" e ", all)).toList());
+    }
+
+    /** O que se ganha ao entrar na classe depois da primeira. */
+    public Set<Proficiency> multiclassProficiencies() {
+        return switch (this) {
+            case BARBARO -> EnumSet.of(Proficiency.ESCUDO, Proficiency.ARMAS_SIMPLES, Proficiency.ARMAS_MARCIAIS);
+            case BARDO, LADINO -> EnumSet.of(Proficiency.ARMADURA_LEVE);
+            case BRUXO -> EnumSet.of(Proficiency.ARMADURA_LEVE, Proficiency.ARMAS_SIMPLES);
+            case CLERIGO, DRUIDA -> EnumSet.of(Proficiency.ARMADURA_LEVE, Proficiency.ARMADURA_MEDIA, Proficiency.ESCUDO);
+            case GUERREIRO, PALADINO, PATRULHEIRO -> EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA));
+            case MONGE -> EnumSet.of(Proficiency.ARMAS_SIMPLES);
+            case FEITICEIRO, MAGO -> EnumSet.noneOf(Proficiency.class);
+        };
     }
 
     enum Casting { NONE, FULL, HALF, PACT }
@@ -92,6 +128,29 @@ public enum CharacterClass {
             }
         }
         return slots;
+    }
+
+    static int[] fullCasterSlots(int level) {
+        int[] slots = new int[9];
+        if (level > 0) {
+            int[] row = FULL_SLOTS[level - 1];
+            System.arraycopy(row, 0, slots, 0, row.length);
+        }
+        return slots;
+    }
+
+    /** Cavaleiro Arcano e Trapaceiro Arcano. */
+    static int[] thirdCasterSlots(int level) {
+        return fullCasterSlots(level < 3 ? 0 : (level + 2) / 3);
+    }
+
+    /** Quantos níveis esta classe soma na tabela de conjurador multiclasse; Magia de Pacto fica à parte. */
+    int casterLevels(int level) {
+        return casting == Casting.FULL ? level : casting == Casting.HALF ? level / 2 : 0;
+    }
+
+    boolean pact() {
+        return casting == Casting.PACT;
     }
 
     /** Ataque Extra. O do Bardo e o do Bruxo dependem de subclasse e invocação: entram na ficha. */

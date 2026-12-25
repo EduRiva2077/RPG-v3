@@ -1,4 +1,12 @@
-import { AbilityScores, AttackOption, CreatureSize, Shape, Spell, Weapon } from './models';
+import {
+  AbilityScores, ActiveEffect, AttackOption, CreatureSize, Defenses, Power, PowerAmount, PowerCost, Shape, Spell, Weapon,
+} from './models';
+
+export interface ClassLevel {
+  characterClass: string;
+  subclass: string | null;
+  level: number;
+}
 
 /** O que o jogador escreve na ficha; o que é calculado vem em Derived. */
 export interface CharacterSheet {
@@ -31,6 +39,10 @@ export interface CharacterSheet {
   anySpell: boolean;
   story: Record<string, string>;
   notes: string | null;
+  /** Multiclasse: níveis fora da classe principal. */
+  otherClasses: ClassLevel[];
+  powers: string[];
+  defenses: Defenses;
 }
 
 export interface CharacterRequest {
@@ -56,6 +68,8 @@ export interface Derived {
   spellAttackBonus: number | null;
   slots: { level: number; max: number }[];
   preparedLimit: number | null;
+  classes: ClassLevel[];
+  powers: Power[];
 }
 
 export interface Character extends CharacterRequest {
@@ -77,6 +91,7 @@ export interface SheetCheck {
   weapons: Record<string, string>;
   spells: Record<string, string>;
   attacks: Record<string, string>;
+  powers: Record<string, string>;
 }
 
 interface Choice {
@@ -93,6 +108,7 @@ export interface SheetOptions {
 }
 
 export interface Feature {
+  source: string;
   level: number;
   title: string;
   text: string;
@@ -101,6 +117,11 @@ export interface Feature {
 
 export interface LevelUpPreview {
   level: number;
+  characterClass: string | null;
+  classLevel: number;
+  classes: { id: string; label: string; level: number; refusal: string | null }[];
+  /** Vazio quando a subclasse já foi escolhida. */
+  subclasses: string[];
   hitDie: number;
   averageHitPoints: number;
   constitution: number;
@@ -115,6 +136,8 @@ export interface Spoils {
   foes: { tokenId: string; name: string; experience: number }[];
   total: number;
   characters: { id: string; name: string; level: number }[];
+  /** Ex.: "Kael: 450 XP"; null quando não há o que desfazer. */
+  lastAward: string | null;
 }
 
 export interface CustomAttack {
@@ -136,14 +159,41 @@ export interface CustomAttack {
   description: string | null;
 }
 
+export interface CustomPower {
+  id: string;
+  name: string;
+  economy: PowerCost;
+  uses: number;
+  recovery: 'SHORT' | 'LONG';
+  targets: 'SELF' | 'ONE' | 'MANY';
+  rangeM: number | null;
+  amount: PowerAmount;
+  dice: string | null;
+  bonus: number;
+  damageType: string | null;
+  saveAbility: string | null;
+  saveDc: number | null;
+  saveDcAbility: string | null;
+  halfOnSave: boolean;
+  condition: string | null;
+  effect: ActiveEffect | null;
+  extraAction: boolean;
+  classes: string[];
+  minLevel: number;
+  description: string | null;
+}
+
+export type CustomPowerRequest = Omit<CustomPower, 'id'>;
+
 /** O que o Mestre criou para a campanha. */
 export interface Forge {
   weapons: Weapon[];
   spells: Spell[];
   attacks: CustomAttack[];
+  powers: CustomPower[];
 }
 
-export type ForgeKind = keyof Forge;
+export type ForgeKind = 'weapons' | 'spells' | 'attacks' | 'powers';
 
 export interface WeaponRequest {
   name: string;

@@ -2,6 +2,7 @@ package com.tebm.v3.character;
 
 import com.tebm.v3.token.AbilityScores;
 import com.tebm.v3.token.CreatureSize;
+import com.tebm.v3.token.Defenses;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -11,6 +12,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,7 +52,11 @@ public record CharacterSheet(
         @Size(max = 40) Set<@NotNull String> extraWeapons,
         /* libera magias fora da lista da classe: domínio, raça, talento */ boolean anySpell,
         @Size(max = 12) Map<@NotNull @Size(max = 30) String, @Size(max = 4000) String> story,
-        @Size(max = 4000) String notes
+        @Size(max = 4000) String notes,
+        /* níveis fora da classe principal; o resto do nível do personagem é dela */
+        @Size(max = 5) List<@NotNull @Valid ClassLevel> otherClasses,
+        /* poderes da forja */ @Size(max = 30) List<@NotNull String> powers,
+        /* de raça, itens e talentos; as de classe entram pelos poderes */ Defenses defenses
 ) {
     public CharacterSheet {
         name = name == null ? null : name.trim();
@@ -64,15 +70,46 @@ public record CharacterSheet(
         expertise = expertise == null ? Set.of() : Set.copyOf(expertise);
         extraProficiencies = extraProficiencies == null ? Set.of() : Set.copyOf(extraProficiencies);
         extraWeapons = extraWeapons == null ? Set.of() : Set.copyOf(extraWeapons);
+        otherClasses = otherClasses == null ? List.of() : List.copyOf(otherClasses);
+        powers = powers == null ? List.of() : powers.stream().distinct().toList();
+        defenses = defenses == null ? Defenses.NONE : defenses;
         story = story == null ? Map.of() : story.entrySet().stream()
                 .filter(e -> e.getValue() != null && !e.getValue().isBlank())
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    CharacterSheet leveled(AbilityScores abilities, int maxHitPoints) {
+    /** Classes com os níveis de cada uma, a principal primeiro. */
+    public List<ClassLevel> classes(int level) {
+        if (characterClass == null) {
+            return List.of();
+        }
+        int others = otherClasses.stream().mapToInt(ClassLevel::level).sum();
+        List<ClassLevel> all = new ArrayList<>(List.of(new ClassLevel(characterClass, subclass, level - others)));
+        all.addAll(otherClasses);
+        return all;
+    }
+
+    public int levelIn(CharacterClass type, int level) {
+        return classes(level).stream().filter(c -> c.characterClass() == type).mapToInt(ClassLevel::level).sum();
+    }
+
+    /** Nível na classe da subclasse, ou 0 para quem não a escolheu. */
+    public int levelIn(Subclass subclass, int level) {
+        return classes(level).stream().filter(c -> c.known() == subclass).mapToInt(ClassLevel::level).sum();
+    }
+
+    /** gained é a classe que recebeu o nível; a principal não aparece na lista, então nada muda nela. */
+    CharacterSheet leveled(AbilityScores abilities, int maxHitPoints, CharacterClass gained, String chosenSubclass) {
+        List<ClassLevel> otherClasses = new ArrayList<>(this.otherClasses.stream()
+                .map(c -> c.characterClass() != gained ? c : chosenSubclass == null ? c.raised()
+                        : new ClassLevel(gained, chosenSubclass, c.level() + 1)).toList());
+        String subclass = gained == characterClass && chosenSubclass != null ? chosenSubclass : this.subclass;
+        if (gained != characterClass && otherClasses.equals(this.otherClasses)) {
+            otherClasses.add(new ClassLevel(gained, chosenSubclass, 1));
+        }
         return new CharacterSheet(name, playerName, race, background, alignment, characterClass, subclass, size, icon,
                 imageAssetId, abilities, maxHitPoints, speedM, armor, shield, armorClassBonus, armorClassOverride,
                 fightingStyle, attacksPerAction, weapons, spells, attacks, skills, expertise, extraProficiencies,
-                extraWeapons, anySpell, story, notes);
+                extraWeapons, anySpell, story, notes, otherClasses, powers, defenses);
     }
 }

@@ -1,10 +1,11 @@
 package com.tebm.v3.action;
 
+import com.tebm.v3.token.ActiveEffect.Edge;
+import com.tebm.v3.token.ActiveEffect;
 import com.tebm.v3.action.ActionDtos.AttackPreview;
 import com.tebm.v3.action.ActionDtos.AttackRoll;
 import com.tebm.v3.action.ActionDtos.Cover;
 import com.tebm.v3.action.ActionDtos.RollMode;
-import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.token.Attack;
 import com.tebm.v3.token.Condition;
@@ -51,7 +52,7 @@ final class AttackRules {
     }
 
     static AttackPreview preview(Scene scene, Token attacker, Token target, List<Token> all, AttackOption option,
-                                 Cover cover, RollMode forced) {
+                                 Cover cover, RollMode forced, int criticalFrom) {
         Attack attack = option.attack();
         double distance = distance(scene, attacker, target);
         boolean melee = attack.reachM() != null && distance <= attack.reachM() + EPSILON;
@@ -68,6 +69,8 @@ final class AttackRules {
             reason = target.getName() + " já está fora de combate";
         } else if (!melee && (!ranged || distance > longRange + EPSILON)) {
             reason = "Fora de alcance";
+        } else if (Sight.blocked(scene, attacker, target)) {
+            reason = "Uma parede protege " + target.getName();
         }
 
         List<String> advantage = new ArrayList<>();
@@ -84,6 +87,31 @@ final class AttackRules {
         }
         if (option.heavy() && attacker.getSize().ordinal() < CreatureSize.MEDIUM.ordinal()) {
             disadvantage.add("arma pesada demais para o tamanho");
+        }
+        if (attacker.getExhaustion() >= 3) {
+            disadvantage.add("atacante exausto");
+        }
+        int bonus = attack.attackBonus();
+        int damage = attack.damageBonus();
+        List<String> notes = new ArrayList<>();
+        for (ActiveEffect e : attacker.getEffects()) {
+            if (applies(e, option, melee)) {
+                if (e.attacks() != null) {
+                    (e.attacks() == Edge.ADVANTAGE ? advantage : disadvantage).add(e.name());
+                }
+                bonus += e.attackBonus();
+                damage += e.damageBonus();
+                String change = (e.attackBonus() == 0 ? "" : signed(e.attackBonus()) + " no ataque ")
+                        + (e.damageBonus() == 0 ? "" : signed(e.damageBonus()) + " no dano");
+                if (!change.isBlank()) {
+                    notes.add(e.name() + ": " + change.strip());
+                }
+            }
+        }
+        for (ActiveEffect e : target.getEffects()) {
+            if (e.attackedBy() != null) {
+                (e.attackedBy() == Edge.ADVANTAGE ? advantage : disadvantage).add("alvo sob " + e.name());
+            }
         }
         for (Condition c : List.of(AMEDRONTADO, CAIDO, CEGO, ENVENENADO, IMPEDIDO)) {
             if (mine.contains(c)) {
@@ -115,23 +143,47 @@ final class AttackRules {
         RollMode mode = forced != null ? forced
                 : advantage.isEmpty() == disadvantage.isEmpty() ? RollMode.NORMAL
                 : advantage.isEmpty() ? RollMode.DISADVANTAGE : RollMode.ADVANTAGE;
-        List<String> notes = new ArrayList<>();
         advantage.forEach(a -> notes.add("Vantagem: " + a));
         disadvantage.forEach(d -> notes.add("Desvantagem: " + d));
-        if (option.precise() && attacker.getCharacterClass() == CharacterClass.LADINO && mode != RollMode.DISADVANTAGE
-                && (mode == RollMode.ADVANTAGE || flanked(scene, attacker, target, all))) {
-            notes.add("Ataque Furtivo: some " + (attacker.getLevel() + 1) / 2 + "d6 ao dano, uma vez por turno");
-        }
         if (autoCritical(target, distance)) {
             notes.add("Acerto é crítico: alvo indefeso a 1,5 m");
         }
         return new AttackPreview(attack.name(), distance, rangeText(attack), reason == null, reason, mode, notes,
-                attack.attackBonus(), target.getArmorClass() + cover.bonus(), attack.dice(), attack.damageBonus(),
-                attack.damageType());
+                bonus, target.currentArmorClass() + cover.bonus(), attack.dice(), damage, attack.damageType(), criticalFrom, melee);
+    }
+
+    /** Efeitos presos à Força só valem corpo a corpo. */
+    static boolean applies(ActiveEffect e, AttackOption option, boolean melee) {
+        return !e.strengthOnly() || (option.strength() && melee);
+    }
+
+    private static String signed(int n) {
+        return n > 0 ? "+" + n : String.valueOf(n);
+    }
+
+    /** O que muda na resistência do alvo; null quando nada muda. */
+    static String saveNote(Token t, String ability, boolean magic) {
+        if (ability == null) {
+            return null;
+        }
+        List<String> notes = new ArrayList<>();
+        if (ability.equals("DES") && t.getConditions().contains(IMPEDIDO)) {
+            notes.add("Desvantagem: impedido");
+        }
+        if (t.getExhaustion() >= 3) {
+            notes.add("Desvantagem: exausto");
+        }
+        if (ability.equals("DES") && t.getStance() == Stance.ESQUIVANDO) {
+            notes.add("Vantagem: esquivando");
+        }
+        if (magic && t.getDefenses().magicResistance()) {
+            notes.add("Vantagem: resistência à magia");
+        }
+        return notes.isEmpty() ? null : String.join("; ", notes);
     }
 
     /** Outro inimigo do alvo, capaz de lutar, a 1,5 m dele. */
-    private static boolean flanked(Scene scene, Token attacker, Token target, List<Token> all) {
+    static boolean flanked(Scene scene, Token attacker, Token target, List<Token> all) {
         return all.stream().anyMatch(o -> !o.getId().equals(attacker.getId()) && o.isHostileTo(target)
                 && incapacity(o) == null && distance(scene, o, target) <= SQUARE_M + EPSILON);
     }
@@ -144,9 +196,9 @@ final class AttackRules {
         };
         int total = natural + preview.bonus();
         boolean hit = natural == 20 || (natural != 1 && total >= preview.targetArmorClass());
-        boolean critical = hit && (natural == 20 || autoCritical(target, preview.distanceM()));
+        boolean critical = hit && (natural >= preview.criticalFrom() || autoCritical(target, preview.distanceM()));
         return new AttackRoll(natural, total, hit, critical, critical ? doubled(preview.dice()) : preview.dice(),
-                preview.damageBonus());
+                preview.damageBonus(), List.of());
     }
 
     /** Acerto crítico joga os dados de dano duas vezes; o modificador soma uma vez só. */

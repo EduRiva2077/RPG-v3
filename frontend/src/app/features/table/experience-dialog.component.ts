@@ -26,7 +26,11 @@ import { Board } from '../../core/models';
       } @else if (spoils()) {
         @let s = spoils()!;
         <form (ngSubmit)="give()">
-          <p class="muted">@for (f of s.foes; track f.tokenId) {{{ f.name }} ({{ num(f.experience) }}){{ $last ? '' : ', ' }}}</p>
+          @if (!s.foes.length) { <p class="muted">Nenhum derrotado novo. Você ainda pode dar XP por outros feitos.</p> } @else { <p class="muted">@for (f of s.foes; track f.tokenId) {{{ f.name }} ({{ num(f.experience) }}){{ $last ? '' : ', ' }}}</p> }
+          @if (s.lastAward) {
+            <p class="last"><span class="muted">Última entrega: {{ s.lastAward }}</span>
+              <button type="button" class="btn quiet" [disabled]="busy()" (click)="undo()">Desfazer entrega</button></p>
+          }
           <label class="field"><span>XP total</span>
             <input type="number" name="total" min="1" max="9999999" [ngModel]="total()" (ngModelChange)="total.set($event)" /></label>
           @if (s.characters.length) {
@@ -52,6 +56,7 @@ import { Board } from '../../core/models';
     h2 { font-size: 2rem; margin-bottom: .6rem; }
     form { display: grid; gap: .9rem; }
     input[type=number] { font-size: 1.3rem; font-weight: 700; }
+    .last { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
     fieldset { display: grid; gap: .3rem; border: 0; margin: 0; padding: 0; }
     legend { padding: 0 0 .3rem; }
     .check { min-height: 2rem; }
@@ -88,6 +93,22 @@ export class ExperienceDialogComponent implements OnInit {
         this.total.set(s.total);
       },
       error: (e) => this.error.set(errorMessage(e)),
+    });
+  }
+
+  /** Tira das fichas o XP da última entrega; os derrotados voltam a valer. */
+  undo(): void {
+    this.busy.set(true);
+    this.api.undoAward(this.sceneId()).subscribe({
+      next: (board) => {
+        this.busy.set(false);
+        this.awarded.emit(board);
+        this.ngOnInit();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.error.set(errorMessage(e));
+      },
     });
   }
 

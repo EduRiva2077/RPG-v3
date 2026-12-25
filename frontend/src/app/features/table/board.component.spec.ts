@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BoardToken, MovePreview } from '../../core/models';
+import { BoardView } from '../../core/view';
 import { BoardComponent, TokenDrag } from './board.component';
 
 const hero: BoardToken = {
@@ -12,6 +13,7 @@ describe('BoardComponent', () => {
   let drops: TokenDrag[];
 
   beforeEach(async () => {
+    TestBed.inject(BoardView).solid.set(false);
     fixture = TestBed.createComponent(BoardComponent);
     const host = fixture.nativeElement as HTMLElement;
     host.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:700px';
@@ -29,7 +31,7 @@ describe('BoardComponent', () => {
   const fire = (type: string, x: number, y: number) => {
     const target = type === 'pointerdown' ? document.elementFromPoint(x, y)! : fixture.nativeElement.querySelector('svg');
     // Eventos sintéticos não têm ponteiro ativo para capturar.
-    fixture.nativeElement.querySelector('svg').setPointerCapture = () => undefined;
+    fixture.nativeElement.setPointerCapture = () => undefined;
     target.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true }));
     fixture.detectChanges();
   };
@@ -100,6 +102,19 @@ describe('BoardComponent', () => {
     expect(aims).toEqual(['hero', null]);
   });
 
+  it('com um objeto na mão, o clique devolve o ponto encaixado no grid', () => {
+    const placed: { x: number; y: number }[] = [];
+    fixture.componentInstance.propPlaced.subscribe((p) => placed.push(p));
+    fixture.componentRef.setInput('placing', { type: 'BARRIL', angle: 0 });
+    fixture.detectChanges();
+    const c = center();
+    const k = fixture.componentInstance.view().k * 40;
+    fire('pointerdown', c.x + 3.2 * k, c.y + 0.2 * k);
+    fire('pointerup', c.x + 3.2 * k, c.y + 0.2 * k);
+    expect(placed).toEqual([{ x: 6.75, y: 3.75 }]);
+    expect(drops).toEqual([]);
+  });
+
   it('a névoa cobre tudo menos os quadrados revelados', () => {
     fixture.componentRef.setInput('fogEnabled', true);
     fixture.componentRef.setInput('revealed', btoa(String.fromCharCode(0b101)));
@@ -107,5 +122,44 @@ describe('BoardComponent', () => {
     const path: string = fixture.componentInstance.fog();
     expect(path.startsWith('M60 0h60v60h-60zM180 0h1020')).toBeTrue();
     expect(fixture.nativeElement.querySelector('.fog')).not.toBeNull();
+  });
+});
+
+describe('BoardComponent em 3D', () => {
+  it('escolhe e arrasta a miniatura pelo piso', async () => {
+    TestBed.inject(BoardView).solid.set(true);
+    const fixture = TestBed.createComponent(BoardComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:480px';
+    host.setPointerCapture = () => undefined;
+    for (const [name, value] of Object.entries({ widthM: 30, heightM: 21, terrain: 'STONE', tokens: [hero] })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    const drops: TokenDrag[] = [];
+    const selected: (string | null)[] = [];
+    fixture.componentInstance.dropped.subscribe((d) => drops.push(d));
+    fixture.componentInstance.selected.subscribe((id) => selected.push(id));
+    const disc = () => host.querySelector('.disc')?.getBoundingClientRect();
+    for (let i = 0; i < 100 && fixture.componentInstance.solid() && !((disc()?.x ?? 0) > 0); i++) {
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    if (!fixture.componentInstance.solid()) {
+      pending('Este navegador não tem WebGL.');
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    const box = disc()!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const fire = (type: string, px: number, py: number) => {
+      host.querySelector('canvas')!.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: px, clientY: py, bubbles: true }));
+      fixture.detectChanges();
+    };
+    fire('pointerdown', x, y);
+    fire('pointermove', x + 100, y);
+    fire('pointerup', x + 100, y);
+    expect(selected).toEqual(['hero']);
+    expect(drops.length).toBe(1);
+    expect(drops[0].x).toBeGreaterThan(6);
+    expect(drops[0].y).toBeCloseTo(3.75, 1);
   });
 });

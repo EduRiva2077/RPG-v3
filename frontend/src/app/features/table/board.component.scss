@@ -1,22 +1,47 @@
 :host { display: block; position: absolute; inset: 0; overflow: hidden; background: #080607; }
 
 svg { display: block; width: 100%; height: 100%; user-select: none; }
-svg.interactive { touch-action: none; cursor: grab; }
-svg.interactive:active { cursor: grabbing; }
-svg.aiming, svg.aiming .token, svg.aiming:active { cursor: crosshair; }
+:host(.interactive) { touch-action: none; cursor: grab; }
+:host(.interactive:active) { cursor: grabbing; }
+:host(.aiming), :host(.aiming) .token, :host(.aiming:active) { cursor: crosshair; }
+
+canvas { display: block; width: 100%; height: 100%; }
+.overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; }
+.overlay > * { position: absolute; left: 0; top: 0; }
+.overlay .token { transition: none; width: 2.4rem; height: 1.6rem; margin: -.8rem 0 0 -1.2rem; }
+.overlay .disc { display: block; height: 100%; border-radius: 50%; }
+.overlay .token:focus-visible .disc { outline: 2px solid var(--moon); outline-offset: 6px; }
+.tag, .float, .overlay .ghost { width: 0; display: grid; justify-items: center; justify-content: center; white-space: nowrap; }
+.tag {
+  padding-top: .15em; line-height: 1.1; font-weight: 700; color: #f4ece3;
+  text-shadow: 0 0 3px #0b0709, 0 1px 2px #0b0709, 0 0 7px #0b0709;
+  &.faded { opacity: .55; }
+  .conditions { stroke: none; font-size: .88em; color: var(--moon); }
+}
+.float b { color: #ff8090; text-shadow: 0 0 4px #0b0709, 0 2px 3px #0b0709; animation: rise 1.4s ease-out both; }
+.float .heal { color: #b6dc86; }
+@keyframes rise { 0% { transform: translateY(-20%) scale(.7); opacity: 0; } 15% { opacity: 1; transform: translateY(-60%) scale(1.15); } 70% { opacity: 1; } 100% { transform: translateY(-190%); opacity: 0; } }
+.overlay .ghost p {
+  position: absolute; bottom: .6rem; display: grid; margin: 0; padding: .3rem .8rem; text-align: center;
+  border: 1px solid var(--tone); border-radius: var(--radius); background: #120c0ff0; font-weight: 500;
+  span:first-child { color: var(--tone); font-weight: 700; }
+}
+.wall { fill: #57505a; stroke: #17121a; stroke-width: 3; }
+.prop rect { stroke: #0b0709; stroke-width: 2.5; }
+.prop.chosen rect { stroke: #efe6dc; stroke-width: 4; }
 
 .rough { fill: none; stroke: #e2b36a; stroke-opacity: .75; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.light .rough { stroke: #6d3d12; }
+svg.light .rough { stroke: #6d3d12; }
 /* O Mestre enxerga através da névoa; os jogadores não. */
 .fog { fill: #0b0709; }
-.interactive .fog { fill-opacity: .62; }
+:host(.interactive) .fog { fill-opacity: .62; }
 .stroke { fill: #ecc9a2; fill-opacity: .45; }
 .stroke[data-tone=dark] { fill: #0b0709; fill-opacity: .8; }
 .area { fill: #e0793a; fill-opacity: .28; stroke: #ffb37a; stroke-width: 3; pointer-events: none; }
 .target { fill: none; stroke: #ffb37a; stroke-width: 4; stroke-dasharray: 9 5; }
 
 .grid { fill: none; stroke: #f3e6dc; stroke-opacity: .24; stroke-width: 1; }
-.light .grid { stroke: #3a2413; stroke-opacity: .3; }
+svg.light .grid { stroke: #3a2413; stroke-opacity: .3; }
 
 .token {
   --kind: var(--enemy);
@@ -30,7 +55,7 @@ svg.aiming, svg.aiming .token, svg.aiming:active { cursor: crosshair; }
   &.defeated { opacity: .55; filter: grayscale(.8); }
   &.lifted { opacity: .35; }
 }
-.interactive .token { cursor: pointer; }
+:host(.interactive) .token { cursor: pointer; }
 
 .disc { fill: #1a1216; stroke: #0a0708; stroke-width: 6; }
 .icon { fill: none; stroke: var(--kind); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -56,8 +81,8 @@ text {
   font-weight: 700;
   pointer-events: none;
 }
-.name, .conditions { paint-order: stroke; stroke: #0b0709; stroke-width: 3.5px; stroke-linejoin: round; }
-.conditions { font-size: 11.5px; fill: var(--moon); }
+text.name, text.conditions { paint-order: stroke; stroke: #0b0709; stroke-width: 3.5px; stroke-linejoin: round; }
+text.conditions { font-size: 11.5px; fill: var(--moon); }
 
 .ghost {
   --tone: var(--moon);

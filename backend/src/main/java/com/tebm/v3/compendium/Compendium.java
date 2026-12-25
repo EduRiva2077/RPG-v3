@@ -1,5 +1,6 @@
 package com.tebm.v3.compendium;
 
+import com.tebm.v3.character.Subclass;
 import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.common.NotFoundException;
 import org.slf4j.Logger;
@@ -34,6 +35,9 @@ public class Compendium {
     private static final Logger LOG = LoggerFactory.getLogger(Compendium.class);
 
     private static final Pattern FEATURE_LEVEL = Pattern.compile("[^•]{0,150}?(\\d{1,2}) ?[°º] nível", Pattern.DOTALL);
+
+    /** Opções do bruxo; não são de nenhum patrono. */
+    public static final String INVOCATIONS = "Invocações Místicas";
 
     private final Path directory;
     private final List<Spell> spells;
@@ -95,20 +99,28 @@ public class Compendium {
     }
 
     /** Característica de classe e o nível em que é ganha. */
-    public record Feature(int level, String title, String text, int page) {
+    /** subclass é o título da subclasse em que a característica aparece; null para as da classe. */
+    public record Feature(String subclass, int level, String title, String text, int page) {
     }
 
-    /** Características até o nível, em ordem. Inclui as de todas as subclasses: o livro não as marca no texto. */
+    /** Características em ordem de nível, de todas as subclasses: cada uma pertence ao último título de subclasse antes dela. */
     public List<Feature> features(CharacterClass characterClass) {
         List<Feature> features = new ArrayList<>();
+        String group = null;
         for (Section s : sections) {
             if (s.page() < characterClass.firstPage() || s.page() > characterClass.lastPage()
                     || s.title().startsWith("Criando")) {
                 continue;
             }
+            Subclass subclass = Subclass.find(characterClass, s.title());
+            if (subclass != null) {
+                group = subclass.label();
+            } else if (s.title().equals(INVOCATIONS)) {
+                group = s.page() == characterClass.firstPage() + 1 ? null : INVOCATIONS; // a característica e, depois, a lista
+            }
             Matcher level = FEATURE_LEVEL.matcher(s.text());
             if (level.lookingAt()) {
-                features.add(new Feature(Integer.parseInt(level.group(1)), s.title(), s.text(), s.page()));
+                features.add(new Feature(group, Integer.parseInt(level.group(1)), s.title(), s.text(), s.page()));
             }
         }
         features.sort(Comparator.comparingInt(Feature::level));

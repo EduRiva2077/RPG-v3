@@ -43,7 +43,8 @@ public final class TokenDtos {
             @Size(max = 20) List<@NotNull @Valid Attack> attacks,
             @Size(max = 20) List<@NotNull String> weapons,
             @Size(max = 120) List<@NotNull String> spells,
-            @Min(0) @Max(1_000_000) int experiencePoints
+            @Min(0) @Max(1_000_000) int experiencePoints,
+            Defenses defenses
     ) {
     }
 
@@ -63,7 +64,16 @@ public final class TokenDtos {
     }
 
     /** Resultado já somado dos dados físicos: negativo é dano, positivo é cura. */
-    public record HitPointsRequest(@Min(-9999) @Max(9999) int delta) {
+    public record HitPointsRequest(
+            @Min(-9999) @Max(9999) int delta,
+            /* com o tipo, o dano passa pelas defesas do alvo; null aplica o valor como veio */ @Size(max = 30) String damageType,
+            boolean magical) {
+    }
+
+    public record ExhaustionRequest(@Min(0) @Max(6) int level) {
+    }
+
+    public record ResourceRequest(@NotBlank @Size(max = 60) String pool, @Min(0) @Max(200) int used) {
     }
 
     public record ConditionsRequest(@NotNull Set<@NotNull Condition> conditions) {
@@ -124,7 +134,13 @@ public final class TokenDtos {
             UUID characterId,
             int temporaryHitPoints,
             int experiencePoints,
-            boolean experienceToGive
+            boolean experienceToGive,
+            /* sem a exaustão, para o formulário */ int baseMaxHitPoints,
+            /* com os efeitos ativos */ int currentArmorClass,
+            Defenses defenses,
+            Defenses currentDefenses,
+            int exhaustion,
+            List<ActiveEffect> effects
     ) {
         public static TokenResponse from(Token t) {
             return new TokenResponse(t.getId(), t.getName(), t.getSubtitle(), t.getKind(), t.getSize(),
@@ -140,7 +156,8 @@ public final class TokenDtos {
                             .mapToObj(l -> new SlotResponse(l, t.slotsMax(l), t.slotsUsed(l))).toList(),
                     t.getStance() == null ? null : t.getStance().label(), t.isDead(), t.isStable(),
                     t.getDeathSuccesses(), t.getDeathFailures(), t.getConcentration(), t.getConcentrationDc(),
-                    t.getCharacterId(), t.getTemporaryHitPoints(), t.getExperiencePoints(), t.hasExperienceToGive());
+                    t.getCharacterId(), t.getTemporaryHitPoints(), t.getExperiencePoints(), t.hasExperienceToGive(),
+                    t.getSheetHitPoints(), t.currentArmorClass(), t.getDefenses(), t.currentDefenses(), t.getExhaustion(), t.getEffects());
         }
     }
 }
