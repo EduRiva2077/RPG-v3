@@ -1,5 +1,6 @@
 package com.tebm.v3.character;
 
+import com.tebm.v3.divine.DivineTraits;
 import com.tebm.v3.power.Power;
 import com.tebm.v3.action.AttackOption;
 import jakarta.validation.Valid;
@@ -47,7 +48,7 @@ public final class CharacterDtos {
                           int attacksPerAction, String hitDice, int kiMax, List<SaveResponse> abilities,
                           List<SkillResponse> skills, List<AttackOption> attacks, String spellAbility, Integer spellSaveDc,
                           Integer spellAttackBonus, List<SlotResponse> slots, Integer preparedLimit, List<ClassLevel> classes,
-                          List<Power> powers) {
+                          List<Power> powers, /* null = mortal */ DivineTraits divinity) {
     }
 
     /**

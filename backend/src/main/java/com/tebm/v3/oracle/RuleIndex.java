@@ -57,6 +57,9 @@ class RuleIndex {
         for (Section s : compendium.guide()) {
             documents.add(new Document(s.source(), s.chapter(), s.title(), s.text(), s.page(), 0.6));
         }
+        for (Section s : compendium.divine()) {
+            documents.add(new Document(s.source(), s.chapter(), s.title(), s.text(), s.page(), 1));
+        }
         lengths = new int[documents.size()];
         for (int d = 0; d < documents.size(); d++) {
             Map<String, Integer> counts = new HashMap<>();
@@ -80,7 +83,8 @@ class RuleIndex {
         return c.matches("(Capítulo ([789]|10):|Apêndice A).*") ? 1.35 : c.startsWith("Capítulo") ? 1 : 0.5;
     }
 
-    List<Hit> search(String question, int limit) {
+    /** divine inclui o suplemento Deuses e Divindades, que nem toda campanha usa. */
+    List<Hit> search(String question, int limit, boolean divine) {
         Set<String> query = new LinkedHashSet<>(terms(question));
         double[] scores = new double[documents.size()];
         double[] covered = new double[documents.size()];
@@ -98,7 +102,7 @@ class RuleIndex {
         double all = total;
         List<Hit> hits = new ArrayList<>();
         for (int d = 0; d < scores.length; d++) {
-            if (scores[d] > 0) {
+            if (scores[d] > 0 && (divine || !documents.get(d).source().equals(Compendium.DIVINE))) {
                 double coverage = covered[d] / all;
                 hits.add(new Hit(documents.get(d), scores[d] * documents.get(d).weight() * (0.4 + 0.6 * coverage), coverage));
             }

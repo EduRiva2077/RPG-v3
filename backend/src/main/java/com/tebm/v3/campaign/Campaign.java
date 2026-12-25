@@ -24,6 +24,10 @@ public class Campaign {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Regra da casa: Posto Divino, do suplemento Deuses e Divindades. */
+    @Column(name = "divine_rules", nullable = false)
+    private boolean divineRules;
+
     protected Campaign() {
     }
 
@@ -38,6 +42,14 @@ public class Campaign {
 
     public void rename(String name) {
         this.name = name.trim();
+    }
+
+    public void setDivineRules(boolean divineRules) {
+        this.divineRules = divineRules;
+    }
+
+    public boolean hasDivineRules() {
+        return divineRules;
     }
 
     public void touch() {

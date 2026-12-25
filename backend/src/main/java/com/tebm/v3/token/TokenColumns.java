@@ -1,5 +1,6 @@
 package com.tebm.v3.token;
 
+import com.tebm.v3.divine.DivineSheet;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.tebm.v3.common.JsonColumn;
 import jakarta.persistence.Converter;
@@ -75,6 +76,24 @@ final class TokenColumns {
 
         @Override
         public CastingSheet convertToEntityAttribute(String value) {
+            return value == null ? null : super.convertToEntityAttribute(value);
+        }
+    }
+
+    /** Coluna nula = mortal. */
+    @Converter
+    static class Divine extends JsonColumn<DivineSheet> {
+        Divine() {
+            super(new TypeReference<>() { });
+        }
+
+        @Override
+        public String convertToDatabaseColumn(DivineSheet value) {
+            return value == null ? null : super.convertToDatabaseColumn(value);
+        }
+
+        @Override
+        public DivineSheet convertToEntityAttribute(String value) {
             return value == null ? null : super.convertToEntityAttribute(value);
         }
     }

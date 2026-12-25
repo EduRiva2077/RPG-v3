@@ -58,9 +58,9 @@
           <h2>Inimigos</h2>
           <button type="button" class="btn own" [attr.aria-expanded]="ownCreature()" (click)="toggleOwnCreature()">{{ ownCreature() ? 'Voltar ao bestiário' : 'Criar criatura ou aliado' }}</button>
           @if (ownCreature()) {
-            <tebm-token-form [busy]="store.busy()" [forge]="forge()" (save)="addOwn($event)" />
+            <tebm-token-form [busy]="store.busy()" [forge]="forge()" [divineRules]="divineRules()" (save)="addOwn($event)" />
           } @else {
-            <tebm-bestiary [busy]="store.busy()" (pick)="addCreature($event)" />
+            <tebm-bestiary [busy]="store.busy()" (pick)="addCreature($event.sheet, $event.creature)" />
           }
         }
         @case ('character') {
@@ -174,7 +174,7 @@
                 <a class="btn" [routerLink]="['/campanhas', b.scene.campaignId, 'personagens', t.characterId]">Abrir ficha completa</a>
               }
               @if (master() && !t.characterId) {
-                <tebm-token-form [token]="t" [forge]="forge()" [busy]="store.busy()" (save)="editSelected($event)" />
+                <tebm-token-form [token]="t" [forge]="forge()" [divineRules]="divineRules()" [busy]="store.busy()" (save)="editSelected($event)" />
               } @else {
                 <p class="muted subtitle">{{ t.subtitle }}</p>
                 <dl class="abilities">
@@ -186,6 +186,7 @@
                   <p class="muted">Nível {{ t.level }}, proficiência {{ signed(t.proficiencyBonus) }}@if (t.slots.length) {, CD de magia {{ t.spellSaveDc }}}</p>
                 }
                 <p class="muted">Resistências: @for (a of t.abilities; track a.code) {{{ a.code }} {{ signed(a.save) }}{{ $last ? '' : ', ' }}}</p>
+                @if (t.divinity; as d) { <p class="muted">{{ d.title }}, Posto Divino {{ d.rank }}. Regenera {{ d.regeneration }} PV por turno.</p> }
                 @if (defenses(t); as d) { <p class="muted">{{ d }}.</p> }
                 @if (t.conditions.length) {
                   <h3>Condições</h3>

@@ -2,6 +2,7 @@ package com.tebm.v3.compendium;
 
 import com.tebm.v3.character.Subclass;
 import com.tebm.v3.character.CharacterClass;
+import com.tebm.v3.divine.DivineTalent;
 import com.tebm.v3.common.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,8 @@ public class Compendium {
 
     public static final String PLAYERS_HANDBOOK = "Livro do Jogador";
     public static final String MASTERS_GUIDE = "Guia do Mestre";
+    /** Suplemento da comunidade: opcional, cada campanha liga. */
+    public static final String DIVINE = "Deuses e Divindades";
     public static final String MONSTER_MANUAL = "Manual dos Monstros";
 
     private static final Logger LOG = LoggerFactory.getLogger(Compendium.class);
@@ -45,20 +48,27 @@ public class Compendium {
     private final List<Weapon> weapons;
     private final List<Section> sections;
     private final List<Section> guide;
+    private final List<Section> divine;
+    private final List<DivineTalent> divineTalents;
     private final Map<String, Spell> spellsById;
     private final Map<String, Weapon> weaponsById;
+    private final Map<String, Monster> monstersById;
 
     public Compendium(@Value("${tebm.rules-dir}") Path directory) {
         this.directory = directory;
         spells = SpellParser.parse(read("content/magias-phb.md"));
-        monsters = MonsterParser.parse(read("source/manual-dos-monstros-5e-2014.md"));
+        monsters = MonsterParser.parse(read("source/manual-dos-monstros-5e-2014.md"), spells);
         weapons = WeaponParser.parse(read("content/equipamentos.md"));
         // As descrições de magias e criaturas já estão em spells e monsters.
         sections = BookParser.parse(PLAYERS_HANDBOOK, read("source/livro-do-jogador-5e-2014.md"), 5).stream()
                 .filter(s -> !(s.chapter().startsWith("Capítulo 11") && s.page() >= 213)).toList();
         guide = BookParser.parse(MASTERS_GUIDE, read("source/guia-do-mestre-5e-2014.md"), 5);
+        SourceText gods = read("source/deuses-e-divindades-homebrew.md");
+        divineTalents = DivineParser.parse(gods);
+        divine = DivineParser.sections(gods, divineTalents);
         spellsById = spells.stream().collect(Collectors.toMap(Spell::id, Function.identity(), (a, b) -> a));
         weaponsById = weapons.stream().collect(Collectors.toMap(Weapon::id, Function.identity(), (a, b) -> a));
+        monstersById = monsters.stream().collect(Collectors.toMap(Monster::id, Function.identity(), (a, b) -> a));
         LOG.info("Compêndio de {}: {} magias, {} monstros, {} armas, {} seções do Livro do Jogador, {} do Guia do Mestre",
                 directory.toAbsolutePath().normalize(), spells.size(), monsters.size(), weapons.size(), sections.size(),
                 guide.size());
@@ -138,6 +148,24 @@ public class Compendium {
     /** null quando o id não existe: uma ficha antiga não pode quebrar a mesa. */
     public Spell findSpell(String id) {
         return spellsById.get(id);
+    }
+
+    /** O suplemento em seções, talentos incluídos. */
+    public List<Section> divine() {
+        return divine;
+    }
+
+    public List<DivineTalent> divineTalents() {
+        return divineTalents;
+    }
+
+    public DivineTalent findDivineTalent(String id) {
+        return divineTalents.stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
+    }
+
+    /** null para criatura inventada pelo Mestre. */
+    public Monster findMonster(String id) {
+        return id == null ? null : monstersById.get(id);
     }
 
     public Weapon findWeapon(String id) {

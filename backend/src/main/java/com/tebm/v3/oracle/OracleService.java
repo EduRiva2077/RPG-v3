@@ -45,7 +45,7 @@ public class OracleService {
 
     @Transactional(readOnly = true)
     public Answer ask(UUID campaignId, String question) {
-        campaigns.get(campaignId);
+        boolean divine = campaigns.get(campaignId).divineRules();
         Set<String> query = new HashSet<>(RuleIndex.terms(question));
         if (query.isEmpty()) {
             return new Answer(Verdict.NOT_FOUND, List.of(), List.of());
@@ -56,7 +56,7 @@ public class OracleService {
                     long shared = query.stream().filter(words::contains).count();
                     return shared >= Math.max(1, Math.ceil(query.size() * 0.5));
                 }).map(RulingResponse::from).toList();
-        List<RuleIndex.Hit> hits = index.search(question, 6).stream()
+        List<RuleIndex.Hit> hits = index.search(question, 6, divine).stream()
                 .filter(h -> h.coverage() >= RELATED).toList();
         Verdict verdict = !decisions.isEmpty() ? Verdict.CAMPAIGN_RULE
                 : hits.isEmpty() ? Verdict.NOT_FOUND

@@ -12,7 +12,7 @@ const ICON_BY_TYPE: Record<string, string> = {
   'Morto-vivo': 'skull', Gigante: 'axe', Celestial: 'moon', Fada: 'moon', Elemental: 'staff', Constructo: 'shield',
 };
 
-/** Manual dos Monstros pesquisável; clicar coloca a criatura no mapa com ataques prontos. */
+/** Manual dos Monstros pesquisável; clicar coloca a criatura no mapa com ataques, poderes e magias prontos. */
 @Component({
   selector: 'tebm-bestiary',
   imports: [FormsModule],
@@ -29,7 +29,7 @@ const ICON_BY_TYPE: Record<string, string> = {
     </div>
     <ul class="entries">
       @for (m of found().slice(0, shown); track m.id) {
-        <li><button type="button" [disabled]="busy()" (click)="pick.emit(sheet(m))">
+        <li><button type="button" [disabled]="busy()" (click)="pick.emit({ creature: m.id, sheet: sheet(m) })">
           <strong>{{ m.name }}</strong><span class="muted">ND {{ m.challenge }}, {{ m.experience }} XP, CA {{ m.armorClass }}, {{ m.hitPoints }} PV</span>
         </button></li>
       } @empty { <li class="muted empty">{{ monsters() ? 'Nenhuma criatura com esse nome.' : 'Abrindo o bestiário…' }}</li> }
@@ -49,7 +49,7 @@ const ICON_BY_TYPE: Record<string, string> = {
 })
 export class BestiaryComponent {
   readonly busy = input(false);
-  readonly pick = output<TokenRequest>();
+  readonly pick = output<{ creature: string; sheet: TokenRequest }>();
   readonly shown = SHOWN;
   readonly monsters = toSignal(inject(Compendium).monsters.pipe(catchError(() => of([]))));
   readonly query = signal('');
@@ -68,8 +68,8 @@ export class BestiaryComponent {
       name: m.name, subtitle: m.subtitle.slice(0, 120), kind: 'ENEMY', size: m.size, icon: ICON_BY_TYPE[m.subtitle.split(' ')[0]] ?? 'sword',
       imageAssetId: null, hidden: false, maxHitPoints: m.hitPoints, armorClass: m.armorClass, speedM: m.speedM,
       initiative: null, abilities: m.abilities, notes: m.details, level: 0, characterClass: null,
-      proficiencyBonus: m.proficiencyBonus, defenses: m.defenses, saveBonuses: m.saves, attacks: m.attacks, weapons: [], spells: [],
-      experiencePoints: m.experience,
+      proficiencyBonus: m.proficiencyBonus, defenses: m.defenses, saveBonuses: m.saves, attacks: m.attacks, weapons: [], spells: m.spells,
+      experiencePoints: m.experience, divine: null,
     };
   }
 }

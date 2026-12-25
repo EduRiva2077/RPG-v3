@@ -27,7 +27,7 @@ docker compose up --build
 ## Usar a mesa
 
 1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa). Na lista inicial, **Editar** troca o nome da campanha
-   e **Excluir** apaga ela com cenas, fichas e forja, depois de confirmar.
+   e liga a regra opcional de Deuses e Divindades; **Excluir** apaga ela com cenas, fichas e forja, depois de confirmar.
 2. Na campanha, crie as fichas em **Personagens** e, se quiser, armas, magias, ataques e poderes próprios na **Forja**.
 3. No **modo Mestre**, coloque os personagens no mapa e os inimigos do Manual dos Monstros.
 4. Em **Névoa**, cubra o mapa, revele aos poucos e marque terreno difícil arrastando o pincel.
@@ -83,6 +83,24 @@ Em **Exceções** ficam as liberações por raça, talento ou decisão do Mestre
 
 Em combate, quem tem ficha gasta ação, ação bônus e reação: Ataque Extra, Artes Marciais, Rajada de Golpes, segunda
 arma, Ação Ardilosa e tempo de conjuração. Criaturas sem ficha não são cobradas.
+
+### Criaturas do Manual dos Monstros
+
+Ao entrar no mapa pelo bestiário, a criatura traz em **Ação** os poderes do bloco dela: sopros e outros usos que recarregam no
+d6 (**Recarregou** devolve o uso), usos por dia, efeitos que acompanham um golpe (veneno, paralisia), resistência lendária,
+ações lendárias, que voltam no começo do turno dela, e magias com os espaços e a CD do livro. O texto original aparece junto
+para o que o sistema não resolve. Tokens colocados antes desta versão não têm poderes: coloque a criatura de novo.
+
+### Deuses e Divindades (regra da casa)
+
+Vem desligada. Em **Editar**, na lista de campanhas, marque **Usar Deuses e Divindades**. A ficha do personagem e a das criaturas
+ganham o **Posto Divino** (0 a 20) e os talentos divinos, com os pré-requisitos conferidos. O backend calcula proficiência, CA,
+deslocamento, PV, defesas, regeneração, CD, Aura Divina e Ações Divinas. No posto 16 ou mais, o d20 vale no mínimo 10 e o dano é
+sempre o máximo. O Oráculo só consulta o suplemento nas campanhas que o usam.
+
+Continua com o Mestre: domínios e portfólios, sentidos e comunicação remotos, várias concentrações ao mesmo tempo, os pontos
+extras de habilidade e os talentos que só aparecem como texto. Em criaturas, confira os 20 níveis de classe que alguns
+talentos pedem. O posto não muda o dano dos ataques prontos do bloco.
 
 ### Regras
 

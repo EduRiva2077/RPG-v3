@@ -30,8 +30,9 @@ import { Campaign } from '../../core/models';
               @for (c of list; track c.id) {
                 <li class="campaign">
                   @if (editing() === c.id) {
-                    <form class="rename" (ngSubmit)="rename(c)" (keydown.escape)="editing.set(null)">
+                    <form class="rename" (ngSubmit)="saveEdit(c)" (keydown.escape)="editing.set(null)">
                       <input #field name="rename" maxlength="120" autocomplete="off" aria-label="Nome da campanha" [(ngModel)]="newName" />
+                      <label class="check"><input type="checkbox" name="divine" [(ngModel)]="newDivine" /> Usar Deuses e Divindades (Posto Divino)</label>
                       <button class="btn primary" [disabled]="busy() || !newName.trim()">Salvar</button>
                       <button type="button" class="btn quiet" (click)="editing.set(null)">Cancelar</button>
                     </form>
@@ -65,8 +66,9 @@ import { Campaign } from '../../core/models';
     .campaign a { flex: 1; min-width: 0; border-bottom: 0; }
     .campaign strong { overflow-wrap: anywhere; }
     .campaign a .muted { white-space: nowrap; }
-    form.rename { flex: 1; margin: 0; max-width: none; padding: .55rem 0 .55rem .6rem; }
-    .rename input { flex: 1; min-width: 0; }
+    form.rename { flex: 1; flex-wrap: wrap; margin: 0; max-width: none; padding: .55rem 0 .55rem .6rem; }
+    .rename > input { flex: 1; min-width: 0; }
+    .rename .check { order: 1; flex-basis: 100%; }
     p.entry { padding: .9rem 1.1rem; }
     @media (max-width: 32rem) {
       form { flex-direction: column; }
@@ -86,6 +88,7 @@ export class LobbyPage {
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   name = '';
   newName = '';
+  newDivine = false;
 
   constructor() {
     effect(() => this.field()?.nativeElement.focus());
@@ -97,15 +100,16 @@ export class LobbyPage {
 
   edit(c: Campaign): void {
     this.newName = c.name;
+    this.newDivine = c.divineRules;
     this.editing.set(c.id);
   }
 
-  rename(c: Campaign): void {
+  saveEdit(c: Campaign): void {
     const name = this.newName.trim();
     if (!name || this.busy()) {
       return;
     }
-    this.run(this.api.renameCampaign(c.id, name), (saved) => {
+    this.run(this.api.editCampaign(c.id, name, this.newDivine), (saved) => {
       this.campaigns.update((list) => list!.map((x) => (x.id === c.id ? saved : x)));
       this.editing.set(null);
     });

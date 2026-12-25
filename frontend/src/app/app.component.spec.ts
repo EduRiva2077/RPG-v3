@@ -21,7 +21,7 @@ describe('Lobby', () => {
   it('renomeia e exclui, avisando o que será perdido', async () => {
     const harness = await RouterTestingHarness.create('/');
     const http = TestBed.inject(HttpTestingController);
-    const moon = { id: '1', name: 'Lua de Sangue', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
+    const moon = { id: '1', name: 'Lua de Sangue', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', divineRules: false };
     http.expectOne('/api/v1/campaigns').flush([moon]);
     harness.detectChanges();
     const page = harness.routeNativeElement!;
@@ -36,10 +36,11 @@ describe('Lobby', () => {
     expect(field.value).toBe('Lua de Sangue');
     field.value = 'Lua Nova';
     field.dispatchEvent(new Event('input'));
+    page.querySelector<HTMLInputElement>('.rename input[type=checkbox]')!.click();
     harness.detectChanges();
     click('Salvar');
     const put = http.expectOne({ method: 'PUT', url: '/api/v1/campaigns/1' });
-    expect(put.request.body).toEqual({ name: 'Lua Nova' });
+    expect(put.request.body).toEqual({ name: 'Lua Nova', divineRules: true });
     put.flush({ ...moon, name: 'Lua Nova' });
     harness.detectChanges();
     expect(page.querySelector('.entries')!.textContent).toContain('Lua Nova');

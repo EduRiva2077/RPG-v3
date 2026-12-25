@@ -2,6 +2,7 @@ package com.tebm.v3.compendium;
 
 import com.tebm.v3.character.Subclass;
 import com.tebm.v3.character.CharacterClass;
+import com.tebm.v3.divine.DivineTalent;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,6 +39,11 @@ public class CompendiumController {
     @GetMapping("/weapons")
     public ResponseEntity<List<Weapon>> weapons() {
         return cached(compendium.weapons());
+    }
+
+    @GetMapping("/divine-talents")
+    public ResponseEntity<List<DivineTalent>> divineTalents() {
+        return cached(compendium.divineTalents());
     }
 
     /** O Livro do Jogador em seções, na ordem do livro. */

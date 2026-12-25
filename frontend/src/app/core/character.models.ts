@@ -1,5 +1,5 @@
 import {
-  AbilityScores, ActiveEffect, AttackOption, CreatureSize, Defenses, Power, PowerAmount, PowerCost, Shape, Spell, Weapon,
+  AbilityScores, ActiveEffect, AttackOption, CreatureSize, Defenses, DivineSheet, DivineTraits, Power, PowerAmount, PowerCost, Shape, Spell, Weapon,
 } from './models';
 
 export interface ClassLevel {
@@ -43,6 +43,7 @@ export interface CharacterSheet {
   otherClasses: ClassLevel[];
   powers: string[];
   defenses: Defenses;
+  divine: DivineSheet | null;
 }
 
 export interface CharacterRequest {
@@ -70,6 +71,7 @@ export interface Derived {
   preparedLimit: number | null;
   classes: ClassLevel[];
   powers: Power[];
+  divinity: DivineTraits | null;
 }
 
 export interface Character extends CharacterRequest {

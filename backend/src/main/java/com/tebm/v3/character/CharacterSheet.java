@@ -1,5 +1,7 @@
 package com.tebm.v3.character;
 
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.token.AbilityScores;
 import com.tebm.v3.token.CreatureSize;
 import com.tebm.v3.token.Defenses;
@@ -56,7 +58,8 @@ public record CharacterSheet(
         /* níveis fora da classe principal; o resto do nível do personagem é dela */
         @Size(max = 5) List<@NotNull @Valid ClassLevel> otherClasses,
         /* poderes da forja */ @Size(max = 30) List<@NotNull String> powers,
-        /* de raça, itens e talentos; as de classe entram pelos poderes */ Defenses defenses
+        /* de raça, itens e talentos; as de classe entram pelos poderes */ Defenses defenses,
+        /* null = mortal */ @Valid DivineSheet divine
 ) {
     public CharacterSheet {
         name = name == null ? null : name.trim();
@@ -76,6 +79,11 @@ public record CharacterSheet(
         story = story == null ? Map.of() : story.entrySet().stream()
                 .filter(e -> e.getValue() != null && !e.getValue().isBlank())
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** null para mortais. */
+    public Divinity divinity() {
+        return Divinity.of(divine);
     }
 
     /** Classes com os níveis de cada uma, a principal primeiro. */
@@ -110,6 +118,6 @@ public record CharacterSheet(
         return new CharacterSheet(name, playerName, race, background, alignment, characterClass, subclass, size, icon,
                 imageAssetId, abilities, maxHitPoints, speedM, armor, shield, armorClassBonus, armorClassOverride,
                 fightingStyle, attacksPerAction, weapons, spells, attacks, skills, expertise, extraProficiencies,
-                extraWeapons, anySpell, story, notes, otherClasses, powers, defenses);
+                extraWeapons, anySpell, story, notes, otherClasses, powers, defenses, divine);
     }
 }

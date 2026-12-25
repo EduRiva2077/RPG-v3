@@ -5,6 +5,11 @@ import com.tebm.v3.character.CharacterRepository;
 import com.tebm.v3.chronicle.ChronicleService;
 import com.tebm.v3.combat.CombatService;
 import com.tebm.v3.common.NotFoundException;
+import com.tebm.v3.compendium.Compendium;
+import com.tebm.v3.compendium.Monster;
+import com.tebm.v3.divine.DivineRules;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.movement.MovementRules;
 import com.tebm.v3.scene.Scene;
@@ -31,9 +36,14 @@ public class TokenService {
     private final CombatService combat;
     private final AssetService assets;
     private final CharacterRepository characters;
+    private final Compendium compendium;
+    private final DivineRules divineRules;
 
     public TokenService(TokenRepository tokens, SceneRepository scenes, ChronicleService chronicle,
-                        CombatService combat, AssetService assets, CharacterRepository characters) {
+                        CombatService combat, AssetService assets, CharacterRepository characters,
+                        Compendium compendium, DivineRules divineRules) {
+        this.compendium = compendium;
+        this.divineRules = divineRules;
         this.tokens = tokens;
         this.scenes = scenes;
         this.chronicle = chronicle;
@@ -46,7 +56,18 @@ public class TokenService {
     public UUID create(UUID sceneId, CreateTokenRequest request) {
         Scene scene = scenes.require(sceneId);
         assets.requireExists(request.sheet().imageAssetId());
-        return place(scene, Token.create(sceneId, request.sheet()), request.x(), request.y());
+        requireDivine(scene, request.sheet(), null);
+        Token token = Token.create(sceneId, request.sheet());
+        Monster monster = compendium.findMonster(request.creature());
+        return place(scene, monster == null ? token : token.from(monster.id(), monster.casting()), request.x(), request.y());
+    }
+
+    private void requireDivine(Scene scene, TokenRequest r, DivineSheet current) {
+        List<String> violations = divineRules.violations(scene.getCampaignId(), r.divine(), current,
+                r.abilities().atLeast(Divinity.MIN_ABILITY), talent -> null);
+        if (!violations.isEmpty()) {
+            throw new RuleViolationException(String.join(". ", violations) + ".");
+        }
     }
 
     @Transactional
@@ -56,6 +77,7 @@ public class TokenService {
         if (token.getCharacterId() != null) {
             token.setHidden(request.hidden()); // o resto vem da ficha persistente
         } else {
+            requireDivine(scenes.require(sceneId), request, token.getDivine());
             token.edit(request);
         }
     }
@@ -122,7 +144,7 @@ public class TokenService {
     @Transactional
     public void setExhaustion(UUID sceneId, UUID tokenId, int level) {
         Token token = tokens.require(sceneId, tokenId);
-        if (level > token.getExhaustion() && token.getDefenses().conditions().contains(Defenses.EXHAUSTION)) {
+        if (level > token.getExhaustion() && token.currentDefenses().conditions().contains(Defenses.EXHAUSTION)) {
             throw new RuleViolationException(token.getName() + " é imune a exaustão.");
         }
         if (level != token.getExhaustion()) {
@@ -205,7 +227,7 @@ public class TokenService {
         if (token.getConditions().equals(conditions)) {
             return;
         }
-        conditions.stream().filter(c -> !token.getConditions().contains(c) && token.getDefenses().conditions().contains(c.name()))
+        conditions.stream().filter(c -> !token.getConditions().contains(c) && token.currentDefenses().conditions().contains(c.name()))
                 .findFirst().ifPresent(c -> {
                     throw new RuleViolationException(token.getName() + " é imune a " + c.label().toLowerCase() + ".");
                 });
