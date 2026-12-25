@@ -200,9 +200,25 @@ export interface Board {
   turnOrder: string[];
   chronicle: { id: number; round: number; message: string }[];
   canUndo: boolean;
+  cue: Cue | null;
+}
+
+export type CueKind = 'MELEE' | 'RANGED' | 'SPELL' | 'POWER';
+export type CueOutcome = 'HIT' | 'CRITICAL' | 'MISS' | 'SAVED' | 'HEALED' | 'AFFECTED';
+
+/** O último golpe, magia ou poder, para encenar. actorId é null quando os jogadores não veem quem agiu. */
+export interface Cue {
+  id: string;
+  kind: CueKind;
+  actorId: string | null;
+  damageType: string | null;
+  healing: boolean;
+  area: Area | null;
+  targets: { tokenId: string; outcome: CueOutcome }[];
 }
 
 export interface Display {
+  cue: Cue | null;
   sceneName: string;
   mapAssetId: string | null;
   terrain: Terrain;

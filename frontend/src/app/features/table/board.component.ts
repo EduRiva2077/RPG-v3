@@ -5,10 +5,11 @@ import {
 import { assetUrl } from '../../core/api';
 import { iconPath } from '../../core/icons';
 import { cellsPath, decodeCells } from '../../core/cells';
-import { Area, BoardToken, MovePreview, Prop, Terrain } from '../../core/models';
+import { Area, BoardToken, Cue, MovePreview, Prop, Terrain } from '../../core/models';
 import { paintTerrain } from '../../core/terrain';
 import { BoardView } from '../../core/view';
 import type { Stage } from './stage/stage';
+import { timing } from './stage/timing';
 
 /** Unidades do desenho por metro. */
 const U = 40;
@@ -98,6 +99,8 @@ export class BoardComponent {
   readonly aiming = input(false);
   readonly area = input<Area | null>(null);
   readonly targets = input<string[]>([]);
+  /** O último golpe ou magia; o 3D encena cada um uma vez. */
+  readonly cue = input<Cue | null>(null);
 
   readonly selected = output<string | null>();
   readonly aimed = output<Aim>();
@@ -247,6 +250,7 @@ export class BoardComponent {
   private pinch = 0;
   private readonly hitPoints = new Map<string, number>();
   private floatKey = 0;
+  private impactAt = 0;
   private panned = false;
   private painting: { x: number; y: number } | null = null;
 
@@ -272,8 +276,14 @@ export class BoardComponent {
         }
       }
       if (fresh.length) {
-        untracked(() => this.floats.update((f) => [...f, ...fresh]));
-        setTimeout(() => this.floats.update((f) => f.filter((x) => !fresh.includes(x))), 1500);
+        const wait = Math.max(0, this.impactAt - performance.now());
+        const show = () => this.floats.update((f) => [...f, ...fresh]);
+        if (wait) {
+          setTimeout(show, wait);
+        } else {
+          untracked(show);
+        }
+        setTimeout(() => this.floats.update((f) => f.filter((x) => !fresh.includes(x))), wait + 1500);
       }
     });
     // Sem tipo na mão, o fantasma do objeto some.
@@ -337,6 +347,17 @@ export class BoardComponent {
     send((s) => {
       const g = this.ghost();
       s.setTrail(g && { path: g.path, x: g.x / U, y: g.y / U, tone: g.blocked ? 'blocked' : g.danger ? 'danger' : 'ok' }, this.drag()?.tokenId ?? null);
+    });
+    // Antes dos tokens: dano e queda esperam o golpe chegar. O que já tinha acontecido ao abrir a mesa não se repete.
+    let seen: string | null | undefined;
+    send((s) => {
+      const cue = this.cue();
+      if (seen !== undefined && cue && cue.id !== seen) {
+        const when = timing(cue, untracked(this.tokens));
+        this.impactAt = performance.now() + when.impact * 1000;
+        s.play(cue, when);
+      }
+      seen = cue?.id ?? seen ?? null;
     });
     send((s) => s.setTokens(this.tokens(), {
       activeId: this.activeId(), selectedId: this.selectedId(), targets: this.targets(), draggedId: this.drag()?.tokenId ?? null,

@@ -24,6 +24,8 @@ import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.character.CharacterRules;
 import com.tebm.v3.character.PlayerCharacter;
 import com.tebm.v3.compendium.Spell;
+import com.tebm.v3.cue.Cue;
+import com.tebm.v3.cue.Cues;
 import com.tebm.v3.homebrew.Arsenal;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
@@ -55,9 +57,11 @@ public class ActionService {
     private final Arsenal arsenal;
     private final Attacks attacks;
     private final Powers powers;
+    private final Cues cues;
 
     ActionService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Arsenal arsenal,
-                  Attacks attacks, Powers powers) {
+                  Attacks attacks, Powers powers, Cues cues) {
+        this.cues = cues;
         this.powers = powers;
         this.scenes = scenes;
         this.tokens = tokens;
@@ -142,6 +146,7 @@ public class ActionService {
             commit(attacker, spell, r.slotLevel(), r.spendSlot());
             spend(budget, option, spell);
             attacker.attacked();
+            cues.play(sceneId, strike(spell, preview, attacker, target, Cue.Outcome.MISS));
             return new AttackResponse(preview, roll, null, null);
         }
         boolean ownTurn = budget.ownTurn();
@@ -188,7 +193,14 @@ public class ActionService {
                     .collect(Collectors.toSet())));
         }
         target.damage(damage, roll.critical());
+        cues.play(sceneId, strike(spell, preview, attacker, target, roll.critical() ? Cue.Outcome.CRITICAL : Cue.Outcome.HIT));
         return new AttackResponse(preview, roll, damage, null);
+    }
+
+    private static Cue strike(Spell spell, AttackPreview preview, Token attacker, Token target, Cue.Outcome outcome) {
+        Cue.Kind kind = spell != null ? Cue.Kind.SPELL : preview.melee() ? Cue.Kind.MELEE : Cue.Kind.RANGED;
+        return Cue.of(kind, attacker.getId(), preview.damageType(), false, null,
+                List.of(new Cue.Target(target.getId(), outcome)));
     }
 
     /**
@@ -251,6 +263,7 @@ public class ActionService {
         StringBuilder text = new StringBuilder(caster.getName() + " conjurou " + spell.name() + ".");
         List<Token> touched = new ArrayList<>(List.of(caster));
         List<Runnable> effects = new ArrayList<>();
+        List<Cue.Target> struck = new ArrayList<>();
         for (SpellTarget t : preview.targets()) {
             Token target = t.tokenId().equals(caster.getId()) ? caster : tokens.require(sceneId, t.tokenId());
             Boolean saved = null;
@@ -265,6 +278,8 @@ public class ActionService {
             if (!touched.contains(target)) {
                 touched.add(target);
             }
+            struck.add(new Cue.Target(target.getId(), Boolean.TRUE.equals(saved) ? Cue.Outcome.SAVED
+                    : !applies ? Cue.Outcome.AFFECTED : spell.healing() ? Cue.Outcome.HEALED : Cue.Outcome.HIT));
             if (!applies) {
                 continue;
             }
@@ -291,6 +306,7 @@ public class ActionService {
         commit(caster, spell, r.slotLevel(), r.spendSlot());
         budget.spend(spell);
         effects.forEach(Runnable::run);
+        cues.play(sceneId, Cue.of(Cue.Kind.SPELL, caster.getId(), spell.damageType(), spell.healing(), preview.area(), struck));
     }
 
     @Transactional

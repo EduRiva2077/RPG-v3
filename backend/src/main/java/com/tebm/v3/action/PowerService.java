@@ -5,6 +5,8 @@ import com.tebm.v3.action.ActionDtos.PowerRequest;
 import com.tebm.v3.action.ActionDtos.PowerTarget;
 import com.tebm.v3.character.PlayerCharacter;
 import com.tebm.v3.chronicle.ChronicleService;
+import com.tebm.v3.cue.Cue;
+import com.tebm.v3.cue.Cues;
 import com.tebm.v3.common.NotFoundException;
 import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.power.Pool;
@@ -37,7 +39,10 @@ public class PowerService {
     private final Powers powers;
     private final ChronicleService chronicle;
 
-    PowerService(SceneRepository scenes, TokenRepository tokens, Attacks attacks, Powers powers, ChronicleService chronicle) {
+    private final Cues cues;
+
+    PowerService(SceneRepository scenes, TokenRepository tokens, Attacks attacks, Powers powers, ChronicleService chronicle, Cues cues) {
+        this.cues = cues;
         this.scenes = scenes;
         this.tokens = tokens;
         this.attacks = attacks;
@@ -101,6 +106,7 @@ public class PowerService {
         StringBuilder text = new StringBuilder(user.getName() + " usou " + p.name() + ".");
         List<Token> touched = new ArrayList<>(List.of(user));
         List<Runnable> effects = new ArrayList<>();
+        List<Cue.Target> struck = new ArrayList<>();
         for (Token t : targets) {
             if (!touched.contains(t)) {
                 touched.add(t);
@@ -114,6 +120,8 @@ public class PowerService {
                 saved = d20 + t.saveBonus(p.saveAbility()) >= p.saveDc();
                 text.append(' ').append(t.getName()).append(saved ? " resistiu." : " falhou na resistência.");
             }
+            struck.add(new Cue.Target(t.getId(), saved ? Cue.Outcome.SAVED : p.amount() == Amount.DAMAGE ? Cue.Outcome.HIT
+                    : p.amount() == Amount.NONE ? Cue.Outcome.AFFECTED : Cue.Outcome.HEALED));
             apply(p, t, saved, p.amount() == Amount.BUDGET ? amounts.getOrDefault(t.getId(), 0) : rolled, text, effects);
         }
         chronicle.record(scene, text.toString(), touched.toArray(Token[]::new));
@@ -126,6 +134,8 @@ public class PowerService {
             user.setTurnUse(user.getTurnUse().withAction(null));
         }
         effects.forEach(Runnable::run);
+        boolean healing = p.amount() != Amount.DAMAGE && p.amount() != Amount.NONE;
+        cues.play(sceneId, Cue.of(Cue.Kind.POWER, user.getId(), p.damageType(), healing, null, struck));
     }
 
     private static void apply(Power p, Token t, boolean saved, int amount, StringBuilder text, List<Runnable> effects) {
