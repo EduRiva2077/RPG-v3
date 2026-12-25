@@ -163,6 +163,11 @@ public class Compendium {
         return divineTalents.stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
     }
 
+    /** Pelo nome no mapa: "Goblin 2" é um Goblin. null quando não está no livro. */
+    public Monster findMonsterByName(String name) {
+        return monstersById.get(SourceText.slug(name.replaceFirst(" \\d+$", "")));
+    }
+
     /** null para criatura inventada pelo Mestre. */
     public Monster findMonster(String id) {
         return id == null ? null : monstersById.get(id);

@@ -47,7 +47,7 @@ public class ActionController {
     public AttackResponse attack(@PathVariable UUID sceneId, @Valid @RequestBody AttackRequest request) {
         AttackResponse r = service.attack(sceneId, request);
         boolean done = r.roll() != null && (!r.roll().hit() || r.damage() != null);
-        return new AttackResponse(r.preview(), r.roll(), r.damage(), done ? boards.get(sceneId) : null);
+        return new AttackResponse(r.preview(), r.roll(), r.damage(), r.effect(), done ? boards.get(sceneId) : null);
     }
 
     @PostMapping("/spell/preview")

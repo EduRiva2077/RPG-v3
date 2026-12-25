@@ -52,6 +52,8 @@ export class ActionStore {
   readonly attempt = signal(0);
   /** Resultado da última ação concluída, para o Mestre ler em voz alta. */
   readonly outcome = signal('');
+  /** O golpe acertou e traz um efeito a resolver no mesmo alvo. */
+  readonly followUp = signal<{ power: Power; targetId: string } | null>(null);
 
   readonly chosen = computed(() => this.attackIndex() !== null || this.spell() !== null || this.power() !== null);
   /** Ataque (arma ou magia com jogada de ataque) tem um alvo; as outras magias têm área ou uma lista de alvos. */
@@ -171,6 +173,15 @@ export class ActionStore {
     this.refresh();
   }
 
+  applyFollowUp(): void {
+    const next = this.followUp();
+    if (next) {
+      this.choosePower(next.power);
+      this.targetIds.set([next.targetId]);
+      this.refresh();
+    }
+  }
+
   setPowerCost(cost: number): void {
     this.powerCost.set(cost);
     this.refresh();
@@ -278,6 +289,8 @@ export class ActionStore {
           this.table.board.set(r.board);
           this.outcome.set(r.board.chronicle[0]?.message ?? '');
           this.resetRoll();
+          const power = this.options()?.powers.find((p) => p.power.id === r.effect)?.power;
+          this.followUp.set(power ? { power, targetId: request.targetId } : null);
           this.refresh();
         } else {
           this.riders.set((r.roll?.parts ?? []).filter((p) => p.optional && p.selected).map((p) => p.id));
@@ -292,6 +305,7 @@ export class ActionStore {
   }
 
   private resetRoll(): void {
+    this.followUp.set(null);
     this.attempt.update((n) => n + 1);
     this.roll.set(null);
     this.d20.set([]);

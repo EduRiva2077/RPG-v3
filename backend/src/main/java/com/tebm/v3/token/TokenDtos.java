@@ -80,6 +80,9 @@ public final class TokenDtos {
     public record ResourceRequest(@NotBlank @Size(max = 60) String pool, @Min(0) @Max(200) int used) {
     }
 
+    public record CreatureRequest(@NotBlank @Size(max = 80) String creature) {
+    }
+
     public record ConditionsRequest(@NotNull Set<@NotNull Condition> conditions) {
     }
 

@@ -437,6 +437,8 @@ export interface ActionOptions {
     ki: number; kiMax: number;
   } | null;
   powers: PowerOption[];
+  /** Criatura do livro com o nome do token, ainda sem os poderes dela. */
+  book: { id: string; name: string } | null;
 }
 
 /** Usos compartilhados que voltam no descanso. */
@@ -554,6 +556,8 @@ export interface AttackResponse {
   roll: AttackRoll | null;
   damage: number | null;
   board: Board | null;
+  /** Poder que acompanha o golpe, como veneno. */
+  effect: string | null;
 }
 
 export interface SpellRequest {

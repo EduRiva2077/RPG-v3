@@ -109,6 +109,9 @@ tebm-turn-strip { padding-left: .6rem; }
   tebm-turn-strip { max-width: 60vw; }
 }
 
+/* Abaixo disso a barra do token encosta no zoom. */
+@media (max-width: 92rem) { .zoom { bottom: 5.4rem; } }
+
 /* As alturas aqui combinam com a margem superior em BoardComponent.fit */
 @media (max-width: 75rem) {
   header { flex-direction: column; gap: .4rem; }

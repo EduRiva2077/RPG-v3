@@ -102,6 +102,7 @@ class CompendiumTests {
     void defensesOfThingsTheCreatureMakesAreNotItsOwn() {
         assertThat(BOOKS.findMonster("ettercap").defenses()).isEqualTo(com.tebm.v3.token.Defenses.NONE);
         assertThat(BOOKS.findMonster("goblin").defenses().magicResistance()).isFalse();
+        assertThat(BOOKS.findMonster("elemental-do-fogo").details()).doesNotContain("DROW");
     }
 
     @Test

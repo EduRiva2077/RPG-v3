@@ -89,7 +89,9 @@ arma, Ação Ardilosa e tempo de conjuração. Criaturas sem ficha não são cob
 Ao entrar no mapa pelo bestiário, a criatura traz em **Ação** os poderes do bloco dela: sopros e outros usos que recarregam no
 d6 (**Recarregou** devolve o uso), usos por dia, efeitos que acompanham um golpe (veneno, paralisia), resistência lendária,
 ações lendárias, que voltam no começo do turno dela, e magias com os espaços e a CD do livro. O texto original aparece junto
-para o que o sistema não resolve. Tokens colocados antes desta versão não têm poderes: coloque a criatura de novo.
+para o que o sistema não resolve. Acertou um golpe com veneno ou
+paralisia? O painel já oferece resolver o efeito no mesmo alvo. Para uma criatura que estava no mapa sem poderes, use
+**Trazer poderes do livro** em **Ação**.
 
 ### Deuses e Divindades (regra da casa)
 

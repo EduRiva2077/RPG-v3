@@ -86,6 +86,10 @@ export class Api {
   removeEffect(sceneId: string, tokenId: string, effectId: string): Observable<Board> {
     return this.http.delete<Board>(`${this.token(sceneId, tokenId)}/effects/${effectId}`);
   }
+  /** Traz do livro os poderes de uma criatura que já estava no mapa. */
+  adoptCreature(sceneId: string, tokenId: string, creature: string): Observable<Board> {
+    return this.http.put<Board>(`${this.token(sceneId, tokenId)}/creature`, { creature });
+  }
   setResource(sceneId: string, tokenId: string, pool: string, used: number): Observable<Board> {
     return this.http.put<Board>(`${this.token(sceneId, tokenId)}/resources`, { pool, used });
   }

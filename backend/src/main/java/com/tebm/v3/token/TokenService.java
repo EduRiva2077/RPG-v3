@@ -155,6 +155,20 @@ public class TokenService {
         }
     }
 
+    /** Poderes e magias do livro para uma criatura colocada sem eles. */
+    @Transactional
+    public void adopt(UUID sceneId, UUID tokenId, String creature) {
+        Token token = tokens.require(sceneId, tokenId);
+        Monster monster = compendium.findMonster(creature);
+        if (monster == null) {
+            throw new NotFoundException("Criatura não encontrada no bestiário.");
+        }
+        if (token.getCharacterId() != null) {
+            throw new RuleViolationException("Os poderes de um personagem vêm da ficha.");
+        }
+        token.adopt(monster.id(), monster.casting(), monster.spells());
+    }
+
     /** O Mestre corrige os usos de um poder à mão. */
     @Transactional
     public void setResource(UUID sceneId, UUID tokenId, String pool, int used) {

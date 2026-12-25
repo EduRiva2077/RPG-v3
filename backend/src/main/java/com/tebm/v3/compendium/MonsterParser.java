@@ -26,6 +26,8 @@ final class MonsterParser {
     private static final Pattern TYPE = Pattern.compile(
             "^\\p{Lu}[\\p{L}-]+(?: \\p{L}+)* ((?i:Miúd|Pequen|Médi|Grande|Enorme|Imens))[oa]?s?\\b[^.:]*,[^.:]*$");
     private static final Pattern NAME = Pattern.compile("^\\p{Lu}[\\p{Lu} ,'’()/–-]{2,60}$");
+    /** "ELFOS: DROW" abre um texto de ambientação, não um bloco. */
+    private static final Pattern CHAPTER = Pattern.compile("^\\p{Lu}{3,}[\\p{Lu} ]*: ?[\\p{Lu} -]{3,}$");
     private static final String SECTIONS = "A[ÇC][ÕO]ES.*|REA[ÇC].*|TAMANHO|TIPO|A[ÇC][ÕO]ES LEND.*|FOR|DES|CO[NM]|INT|SAB|CAR";
     private static final Pattern AC = Pattern.compile("Classe de Armadura:? (\\d+)");
     private static final Pattern HP = Pattern.compile("Pontos de Vida:? (\\d+)");
@@ -69,7 +71,7 @@ final class MonsterParser {
                 title--;
             }
             int end = i + 1;
-            while (end < source.lines().size() && end - i < 170 && !isTitle(source.text(end))) {
+            while (end < source.lines().size() && end - i < 170 && !isTitle(source.text(end)) && !CHAPTER.matcher(source.text(end)).matches()) {
                 end++;
             }
             if (isTitle(source.text(title))) {

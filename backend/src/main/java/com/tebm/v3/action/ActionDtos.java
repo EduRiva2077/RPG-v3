@@ -36,7 +36,11 @@ public final class ActionDtos {
     public enum RollMode { NORMAL, ADVANTAGE, DISADVANTAGE }
 
     /** Opções do token: ataques prontos (armas já calculadas) e magias. */
-    public record OptionsResponse(List<AttackOption> attacks, List<SpellOption> spells, Turn turn, List<PowerOption> powers) {
+    public record OptionsResponse(List<AttackOption> attacks, List<SpellOption> spells, Turn turn, List<PowerOption> powers,
+                                  /* criatura do livro com o mesmo nome, ainda não ligada ao token; ou null */ Book book) {
+    }
+
+    public record Book(String id, String name) {
     }
 
     /** used conta usos gastos da reserva; blocked diz por que não dá para usar agora. */
@@ -106,7 +110,8 @@ public final class ActionDtos {
     }
 
     /** roll só vem quando os dados foram informados; board só vem quando a ação foi concluída. */
-    public record AttackResponse(AttackPreview preview, AttackRoll roll, Integer damage, BoardResponse board) {
+    public record AttackResponse(AttackPreview preview, AttackRoll roll, Integer damage,
+                                 /* id do poder que acompanha o golpe, como veneno; ou null */ String effect, BoardResponse board) {
     }
 
     /** x/y é o ponto escolhido no mapa; targetIds restringe os alvos encontrados na área. */
