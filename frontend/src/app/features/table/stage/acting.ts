@@ -57,7 +57,8 @@ export function place(p: Pose, body: Group, arm: Group | null, way: Vector3): vo
   }
   body.rotation.x += p.lean;
   if (arm) {
-    arm.rotation.x = p.arm;
-    arm.position.y = (arm.userData['y'] as number) + p.lift;
+    const swing = arm.userData['swing'] as number;
+    arm.rotation.x = p.arm * swing;
+    arm.position.y = (arm.userData['y'] as number) + p.lift * swing;
   }
 }

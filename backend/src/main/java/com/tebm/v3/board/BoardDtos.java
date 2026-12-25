@@ -1,5 +1,8 @@
 package com.tebm.v3.board;
 
+import com.tebm.v3.character.Armor;
+import com.tebm.v3.character.CharacterSheet;
+import com.tebm.v3.character.Race;
 import com.tebm.v3.scene.Prop;
 import com.tebm.v3.chronicle.ChronicleEntry;
 import com.tebm.v3.cue.Cue;
@@ -12,7 +15,11 @@ import com.tebm.v3.token.TokenDtos.TokenResponse;
 import com.tebm.v3.token.TokenKind;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class BoardDtos {
 
@@ -27,13 +34,23 @@ public final class BoardDtos {
 
     /** Estado completo da mesa para o Mestre. Todo comando devolve isto. */
     public record BoardResponse(SceneResponse scene, List<TokenResponse> tokens, List<UUID> turnOrder,
-                                List<ChronicleResponse> chronicle, boolean canUndo, Cue cue) {
+                                List<ChronicleResponse> chronicle, boolean canUndo, Cue cue, Map<UUID, Appearance> looks) {
     }
 
     /** O que os jogadores podem ver na TV: sem tokens ocultos, fichas ou PV exatos dos inimigos. */
     public record DisplayResponse(String sceneName, UUID mapAssetId, Terrain terrain, double widthM, double heightM,
                                   boolean gridEnabled, boolean fogEnabled, int columns, int rows, String revealed, String walls, List<Prop> props, int round, UUID activeTokenId,
-                                  List<DisplayToken> tokens, List<UUID> turnOrder, Cue cue) {
+                                  List<DisplayToken> tokens, List<UUID> turnOrder, Cue cue, Map<UUID, Appearance> looks) {
+    }
+
+    /** O que se vê de um personagem: raça, classe e antecedente em text, e o que está equipado. */
+    public record Appearance(String text, String weapon, Armor armor, boolean shield) {
+        static Appearance of(CharacterSheet s) {
+            String text = Stream.of(s.race() == null || s.race() == Race.OUTRA ? null : s.race().label(),
+                            s.characterClass() == null ? null : s.characterClass().label(), s.background())
+                    .filter(Objects::nonNull).collect(Collectors.joining(", "));
+            return new Appearance(text, s.weapons() == null || s.weapons().isEmpty() ? null : s.weapons().getFirst(), s.armor(), s.shield());
+        }
     }
 
     public record DisplayToken(UUID id, String name, TokenKind kind, CreatureSize size, double spaceM, String icon,
