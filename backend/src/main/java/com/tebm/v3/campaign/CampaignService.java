@@ -1,7 +1,7 @@
 package com.tebm.v3.campaign;
 
 import com.tebm.v3.campaign.CampaignDtos.CampaignResponse;
-import com.tebm.v3.campaign.CampaignDtos.CreateCampaignRequest;
+import com.tebm.v3.campaign.CampaignDtos.CampaignRequest;
 import com.tebm.v3.common.NotFoundException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -32,8 +32,21 @@ public class CampaignService {
     }
 
     @Transactional
-    public CampaignResponse create(CreateCampaignRequest request) {
+    public CampaignResponse create(CampaignRequest request) {
         return CampaignResponse.from(repository.save(Campaign.create(request.name())));
+    }
+
+    @Transactional
+    public CampaignResponse rename(UUID id, CampaignRequest request) {
+        Campaign campaign = require(id);
+        campaign.rename(request.name());
+        return CampaignResponse.from(campaign);
+    }
+
+    /** Cenas, fichas, forja e decisões do Oráculo saem junto: o banco apaga em cascata. */
+    @Transactional
+    public void delete(UUID id) {
+        repository.delete(require(id));
     }
 
     /** Marca a campanha como usada agora; ela sobe para o topo do lobby. */

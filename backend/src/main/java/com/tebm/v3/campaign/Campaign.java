@@ -36,6 +36,10 @@ public class Campaign {
         return campaign;
     }
 
+    public void rename(String name) {
+        this.name = name.trim();
+    }
+
     public void touch() {
         updatedAt = Instant.now();
     }

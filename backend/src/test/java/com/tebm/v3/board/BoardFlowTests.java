@@ -60,6 +60,17 @@ class BoardFlowTests {
     }
 
     @Test
+    void campaignCanBeRenamedAndDeleted() throws Exception {
+        assertThat(call(HttpMethod.PUT, campaign, 200, "{\"name\":\" Lua Nova \"}").get("name").asText()).isEqualTo("Lua Nova");
+        call(HttpMethod.PUT, campaign, 400, "{\"name\":\"  \"}");
+        assertThat(call(HttpMethod.GET, campaign, 200, "").get("name").asText()).isEqualTo("Lua Nova");
+
+        call(HttpMethod.DELETE, campaign, 204, "");
+        call(HttpMethod.GET, campaign, 404, "");
+        call(HttpMethod.DELETE, campaign, 404, "");
+    }
+
+    @Test
     void withoutGridDistanceIsAStraightLine() throws Exception {
         scene = newScene(false);
         String hero = addToken("Laufey", "PLAYER", "MEDIUM", 2, 2);
