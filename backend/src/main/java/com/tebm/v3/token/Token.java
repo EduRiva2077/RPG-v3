@@ -218,6 +218,12 @@ public class Token {
         return this;
     }
 
+    /** Liga ao livro um token que já estava no mapa; os números dele não mudam. */
+    void adopt(String creatureId, CastingSheet casting, List<String> known) {
+        from(creatureId, casting);
+        spells = spells.isEmpty() ? List.copyOf(known) : spells;
+    }
+
     /** Coloca em cena um personagem com ficha; vitals é como ele saiu do último mapa (null = descansado). */
     public static Token of(UUID sceneId, UUID characterId, TokenRequest sheet, CastingSheet casting, TokenState vitals) {
         Token token = create(sceneId, sheet);

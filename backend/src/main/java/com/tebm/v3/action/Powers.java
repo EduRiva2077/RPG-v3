@@ -49,6 +49,12 @@ public class Powers {
                 token.spellAbility());
     }
 
+    /** Criatura do livro com o nome do token, quando ele ainda não veio dela. */
+    ActionDtos.Book unlinked(Token token) {
+        Monster m = token.getCharacterId() != null || token.getCreatureId() != null ? null : compendium.findMonsterByName(token.getName());
+        return m == null || (m.powers().isEmpty() && m.casting() == null) ? null : new ActionDtos.Book(m.id(), m.name());
+    }
+
     private static List<Power> with(Divinity divinity, List<Power> own, AbilityScores scores, int proficiency, String spellAbility) {
         if (divinity == null) {
             return own;

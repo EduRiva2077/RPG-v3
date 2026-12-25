@@ -17,6 +17,9 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (a.outcome()) { <p class="outcome" role="status">{{ a.outcome() }}</p> }
+    @if (a.followUp(); as f) {
+      <button type="button" class="btn primary" (click)="a.applyFollowUp()">{{ f.power.name }} em {{ tokenName(f.targetId) }}</button>
+    }
 
     @if (!a.chosen()) {
       @if (a.options(); as o) {
@@ -39,6 +42,9 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
             }
           </ul>
         }
+        @if (o.book; as book) {
+          <button type="button" class="btn" [disabled]="table.busy()" (click)="adopt(book.id)">Trazer poderes de {{ book.name }} do livro</button>
+        }
         @if (o.powers.length) {
           <h3>Poderes</h3>
           @if (pools().length) {
@@ -46,7 +52,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
               @for (p of pools(); track p.pool.id) {
                 <li><span>{{ p.pool.label }} <small class="muted">{{ recovery[p.pool.recovery] }}</small></span>
                   @if (p.pool.recovery === 'RECHARGE') {
-                    <button type="button" class="btn" [disabled]="table.busy() || !p.used" (click)="setUsed(p.pool.id, 0)">{{ p.used ? 'Recarregou' : 'Pronto' }}</button>
+                    <button type="button" class="btn" [disabled]="table.busy()" (click)="setUsed(p.pool.id, 0)">Recarregou</button>
                   } @else {
                   <button type="button" class="btn" [attr.aria-label]="'Gastar ' + p.pool.label" [disabled]="table.busy() || p.used >= p.pool.max" (click)="setUsed(p.pool.id, p.used + 1)">−</button>
                   <strong>{{ p.pool.max - p.used }}/{{ p.pool.max }}</strong>
@@ -339,7 +345,7 @@ export class ActionPanelComponent {
   readonly pools = computed(() => {
     const all = new Map<string, { pool: Pool; used: number }>();
     for (const { power, used } of this.a.options()?.powers ?? ([] as PowerOption[])) {
-      if (power.pool && power.pool.max < 1000) {
+      if (power.pool && power.pool.max < 1000 && (power.pool.max > 1 || used)) {
         all.set(power.pool.id, { pool: power.pool, used });
       }
     }
@@ -439,6 +445,14 @@ export class ActionPanelComponent {
 
   setAmount(id: string, value: number): void {
     this.amounts.update((s) => ({ ...s, [id]: value || 0 }));
+  }
+
+  adopt(creature: string): void {
+    this.table.run((api, scene) => api.adoptCreature(scene, this.token().id, creature));
+  }
+
+  tokenName(id: string): string {
+    return this.table.board()?.tokens.find((t) => t.id === id)?.name ?? '';
   }
 
   setUsed(pool: string, used: number): void {

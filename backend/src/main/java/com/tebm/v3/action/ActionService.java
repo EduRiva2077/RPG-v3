@@ -83,7 +83,7 @@ public class ActionService {
                 token.getTurnUse().bonusUsed(), token.getTurnUse().reactionUsed(), budget.kiMax() - token.getKiUsed(),
                 budget.kiMax()),
                 powers.of(token, attacks.characterOf(token)).stream().map(p -> new PowerOption(p,
-                        p.pool() == null ? 0 : token.resourceUsed(p.pool().id()), PowerService.refusal(token, p, p.cost(), budget))).toList());
+                        p.pool() == null ? 0 : token.resourceUsed(p.pool().id()), PowerService.refusal(token, p, p.cost(), budget))).toList(), powers.unlinked(token));
     }
 
     private TurnBudget budget(Scene scene, Token token) {
@@ -129,7 +129,7 @@ public class ActionService {
             preview = preview.refused(refusal);
         }
         if (r.d20() == null || r.d20().isEmpty()) {
-            return new AttackResponse(preview, null, null, null);
+            return new AttackResponse(preview, null, null, null, null);
         }
         if (!preview.allowed()) {
             throw new RuleViolationException(preview.reason() + ".");
@@ -148,7 +148,7 @@ public class ActionService {
             spend(budget, option, spell);
             attacker.attacked();
             cues.play(sceneId, strike(spell, preview, attacker, target, Cue.Outcome.MISS));
-            return new AttackResponse(preview, roll, null, null);
+            return new AttackResponse(preview, roll, null, null, null);
         }
         boolean ownTurn = budget.ownTurn();
         List<Rider> riders = Riders.of(character, attacker, target, option, preview.melee(), preview.mode(),
@@ -161,7 +161,7 @@ public class ActionService {
         }
         roll = roll.with(parts);
         if (r.damageDice() == null && parts.stream().anyMatch(p -> p.dice() != null || p.optional())) {
-            return new AttackResponse(preview, roll, null, null);
+            return new AttackResponse(preview, roll, null, null, null);
         }
         requireSlot(attacker, spell, r.slotLevel(), r.spendSlot());
         Map<String, Integer> extra = r.extraDamage() == null ? Map.of() : r.extraDamage();
@@ -199,7 +199,14 @@ public class ActionService {
         }
         target.damage(damage, roll.critical());
         cues.play(sceneId, strike(spell, preview, attacker, target, roll.critical() ? Cue.Outcome.CRITICAL : Cue.Outcome.HIT));
-        return new AttackResponse(preview, roll, damage, null);
+        return new AttackResponse(preview, roll, damage, target.isDead() ? null : effect(attacker, option), null);
+    }
+
+    /** Veneno, paralisia e o que mais vier junto do golpe da criatura. */
+    private String effect(Token attacker, AttackOption option) {
+        String name = "Efeito de " + option.attack().name();
+        return powers.of(attacker, attacks.characterOf(attacker)).stream().filter(p -> p.name().equalsIgnoreCase(name))
+                .map(Power::id).findFirst().orElse(null);
     }
 
     private static Cue strike(Spell spell, AttackPreview preview, Token attacker, Token target, Cue.Outcome outcome) {

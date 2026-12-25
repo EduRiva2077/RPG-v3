@@ -8,6 +8,7 @@ import com.tebm.v3.token.TokenDtos.TravelerResponse;
 import com.tebm.v3.token.TokenDtos.ConditionResponse;
 import com.tebm.v3.token.TokenDtos.ConditionsRequest;
 import com.tebm.v3.token.TokenDtos.CreateTokenRequest;
+import com.tebm.v3.token.TokenDtos.CreatureRequest;
 import com.tebm.v3.token.TokenDtos.HitPointsRequest;
 import com.tebm.v3.token.TokenDtos.ImportTokenRequest;
 import com.tebm.v3.token.TokenDtos.TemporaryHitPointsRequest;
@@ -96,6 +97,12 @@ public class TokenController {
     public BoardResponse exhaustion(@PathVariable UUID sceneId, @PathVariable UUID tokenId,
                                     @Valid @RequestBody ExhaustionRequest request) {
         service.setExhaustion(sceneId, tokenId, request.level());
+        return boards.get(sceneId);
+    }
+
+    @PutMapping("/scenes/{sceneId}/tokens/{tokenId}/creature")
+    public BoardResponse creature(@PathVariable UUID sceneId, @PathVariable UUID tokenId, @Valid @RequestBody CreatureRequest request) {
+        service.adopt(sceneId, tokenId, request.creature());
         return boards.get(sceneId);
     }
 

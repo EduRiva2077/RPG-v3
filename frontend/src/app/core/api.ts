@@ -86,6 +86,10 @@ export class Api {
   removeEffect(sceneId: string, tokenId: string, effectId: string): Observable<Board> {
     return this.http.delete<Board>(`${this.token(sceneId, tokenId)}/effects/${effectId}`);
   }
+  /** Traz do livro os poderes de uma criatura que já estava no mapa. */
+  adoptCreature(sceneId: string, tokenId: string, creature: string): Observable<Board> {
+    return this.http.put<Board>(`${this.token(sceneId, tokenId)}/creature`, { creature });
+  }
   setResource(sceneId: string, tokenId: string, pool: string, used: number): Observable<Board> {
     return this.http.put<Board>(`${this.token(sceneId, tokenId)}/resources`, { pool, used });
   }
@@ -287,6 +291,9 @@ export function errorMessage(e: unknown): string {
     }
     if (e.status === 413) {
       return 'A imagem passa do limite de 20 MB.';
+    }
+    if (e.status === 403) {
+      return 'O servidor recusou este endereço, e nada foi salvo. Abra pelo endereço local ou libere-o em ALLOWED_ORIGINS.';
     }
     if (e.status === 0 || e.status >= 502) {
       return 'Sem conexão com o servidor. Confira se o backend está no ar e tente de novo.';

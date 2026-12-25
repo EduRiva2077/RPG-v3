@@ -66,6 +66,25 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    void theBlowPointsToItsEffectAndOldTokensAdoptTheBook() throws Exception {
+        String attacks = ",\"attacks\":[{\"name\":\"Garras\",\"reachM\":1.5,\"attackBonus\":4,\"dice\":\"2d4\",\"damageBonus\":2,\"damageType\":\"cortante\"}]";
+        String hero = creature("cavaleiro", 3.75, "");
+        String ghoul = last(place("""
+                {"x":2.25,"y":5.25,"sheet":{"name":"Carniçal 2","kind":"ENEMY","size":"MEDIUM","icon":"skull","maxHitPoints":22,"armorClass":12,
+                 "speedM":9,"abilities":{"strength":13,"dexterity":15,"constitution":10,"intelligence":7,"wisdom":10,"charisma":6}%s}}"""
+                .formatted(attacks), 201)).get("id").asText();
+        String claw = """
+                {"attackerId":"%s","targetId":"%s","attack":0,"cover":"NONE","d20":[15],"damageDice":5}""".formatted(ghoul, hero);
+        assertThat(call(HttpMethod.POST, scene + "/attack", 200, claw).get("effect").isNull()).isTrue();
+        assertThat(actions(ghoul).at("/book/id").asText()).isEqualTo("carnical");
+        call(HttpMethod.PUT, scene + "/tokens/" + ghoul + "/creature", 404, "{\"creature\":\"nada\"}");
+        call(HttpMethod.PUT, scene + "/tokens/" + ghoul + "/creature", 200, "{\"creature\":\"carnical\"}");
+        assertThat(actions(ghoul).get("book").isNull()).isTrue();
+        assertThat(call(HttpMethod.POST, scene + "/attack", 200, claw).get("effect").asText()).isEqualTo("efeito-garras");
+        assertThat(token(use(ghoul, "efeito-garras", hero, 1, "", 200), hero).get("conditions").toString()).contains("PARALISADO");
+    }
+
+    @Test
     void creaturesCastWithTheirOwnSlotsAndLevel() throws Exception {
         String lich = creature("lich", 5.25, ",\"spells\":[\"bola-de-fogo\",\"raio-de-gelo\"]");
         String target = creature("cavaleiro", 14.25, "");
