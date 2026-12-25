@@ -9,7 +9,7 @@
     [brush]="brush()" (painted)="paint($event)"
     [aiming]="actions.aiming()" [area]="actions.area()" [targets]="actions.highlights()" [cue]="b.cue" [looks]="b.looks"
     (aimed)="onAim($event)" (hovered)="actions.hover($event)"
-    (selected)="select($event)" (dragging)="store.drag($event)" (dropped)="store.drop($event)" (cancelled)="store.endDrag()" />
+    (selected)="onSelect($event)" (dragging)="store.drag($event)" (dropped)="store.drop($event)" (cancelled)="store.endDrag()" />
 
   <header>
     <div class="panel left">

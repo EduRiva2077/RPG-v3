@@ -10,12 +10,16 @@ RUN mvn -q -DskipTests dependency:go-offline
 COPY src ./src
 RUN mvn -q -DskipTests package
 
+# Fora do jar único as classes carregam mais rápido
+RUN java -Djarmode=tools -jar target/*.jar extract --destination /extracted && mv /extracted/*.jar /extracted/app.jar
+
 # ── Stage 2: runtime ──────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /extracted/ ./
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+# Uma mesa, um usuário: iniciar rápido vale mais que o pico de desempenho
+ENTRYPOINT ["java", "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC", "-jar", "/app/app.jar"]

@@ -47,7 +47,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 40s
+      # Só limita máquinas lentas: assim que responde, o backend já conta como saudável.
+      start_period: 300s
 
   # ── Angular Frontend ────────────────────────────────────────
   frontend:
