@@ -1,10 +1,12 @@
 package com.tebm.v3.board;
 
 import com.tebm.v3.action.ActionDtos.Area;
+import com.tebm.v3.board.BoardDtos.Appearance;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardDtos.ChronicleResponse;
 import com.tebm.v3.board.BoardDtos.DisplayResponse;
 import com.tebm.v3.board.BoardDtos.DisplayToken;
+import com.tebm.v3.character.CharacterRepository;
 import com.tebm.v3.chronicle.ChronicleEntry;
 import com.tebm.v3.chronicle.ChronicleService;
 import com.tebm.v3.combat.TurnOrder;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,8 +39,10 @@ public class BoardService {
     private final TokenRepository tokens;
     private final ChronicleService chronicle;
     private final Cues cues;
+    private final CharacterRepository characters;
 
-    public BoardService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Cues cues) {
+    public BoardService(SceneRepository scenes, TokenRepository tokens, ChronicleService chronicle, Cues cues, CharacterRepository characters) {
+        this.characters = characters;
         this.cues = cues;
         this.scenes = scenes;
         this.tokens = tokens;
@@ -53,7 +58,7 @@ public class BoardService {
                 all.stream().map(TokenResponse::from).toList(),
                 TurnOrder.of(all).stream().map(Token::getId).toList(),
                 entries.stream().map(ChronicleResponse::from).toList(),
-                !entries.isEmpty() && entries.getFirst().isUndoable(), cues.current(sceneId));
+                !entries.isEmpty() && entries.getFirst().isUndoable(), cues.current(sceneId), looks(all));
     }
 
     /** A cena que o Mestre escolheu mostrar; null antes da primeira. */
@@ -74,7 +79,14 @@ public class BoardService {
                 s.isGridEnabled(), s.isFogEnabled(), s.columns(), s.rows(), s.getRevealed().encode(),
                 s.visibleWalls().encode(), s.visibleProps(), s.getRound(), active,
                 visible.stream().map(DisplayToken::from).toList(),
-                TurnOrder.of(visible).stream().map(Token::getId).toList(), visible(s, visible));
+                TurnOrder.of(visible).stream().map(Token::getId).toList(), visible(s, visible), looks(visible));
+    }
+
+    private Map<UUID, Appearance> looks(List<Token> shown) {
+        Map<UUID, UUID> tokenOf = shown.stream().filter(t -> t.getCharacterId() != null)
+                .collect(Collectors.toMap(Token::getCharacterId, Token::getId));
+        return characters.findAllById(tokenOf.keySet()).stream()
+                .collect(Collectors.toMap(c -> tokenOf.get(c.getId()), c -> Appearance.of(c.getSheet())));
     }
 
     /** A encenação sem o que entregaria um token oculto: nem quem agiu, nem os alvos, nem a área que sai dele. */

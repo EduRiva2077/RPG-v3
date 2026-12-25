@@ -95,6 +95,19 @@ class CharacterFlowTests {
     }
 
     @Test
+    void boardTellsHowACharacterLooks() throws Exception {
+        String token = place(create("Thorin", "GUERREIRO", 5, "\"race\":\"ANAO_DA_MONTANHA\",\"weapons\":[\"machado-de-batalha\"],\"shield\":true"), 0.75, 0.75);
+        String orc = enemy("Orc", 2.25, 0, 50);
+        for (String view : new String[]{scene, scene + "/display"}) {
+            JsonNode looks = call(HttpMethod.GET, view, 200, "").get("looks");
+            assertThat(looks.at("/" + token + "/text").asText()).isEqualTo("Anão da montanha, Guerreiro");
+            assertThat(looks.at("/" + token + "/weapon").asText()).isEqualTo("machado-de-batalha");
+            assertThat(looks.at("/" + token + "/shield").asBoolean()).isTrue();
+            assertThat(looks.has(orc)).isFalse();
+        }
+    }
+
+    @Test
     void sheetRefusesWhatTheClassCannotUse() throws Exception {
         assertThat(refused("MONGE", "\"weapons\":[\"espada-grande\"]")).contains("Monge não tem proficiência com Espada Grande");
         assertThat(refused("MAGO", "\"armor\":\"PLACAS\"")).contains("armaduras pesadas");

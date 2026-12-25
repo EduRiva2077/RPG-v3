@@ -55,8 +55,12 @@ Arraste o piso para andar pelo mapa, use a roda para aproximar e o botão direit
 aberta no mesmo navegador; sem WebGL, o sistema passa sozinho para o 2D. Em placa de vídeo fraca, a resolução e as
 sombras caem automaticamente.
 
-As miniaturas e objetos são montados por código em `frontend/src/app/features/table/stage/`, sem modelos de terceiros.
-O brasão escolhe a miniatura (espada, machado, arco, cajado, lua, fera, esqueleto…) e um retrato enviado vira um cartão em pé.
+As miniaturas e objetos são montados por código em `frontend/src/app/features/table/stage/`, sem modelos de terceiros:
+- **Personagens com ficha** mostram a raça, a classe, a armadura, o escudo e a primeira arma da lista. Com raça "Outra", vale o
+  que estiver escrito no antecedente.
+- **Criaturas** ganham o corpo pelo nome ("Aranha", "Dragão Vermelho", "Orc arqueiro"). Para uma inventada, escolha o brasão.
+- **Cenário:** cada árvore, pedra, estátua, barril etc. sorteia uma variação ao ser colocado e fica com ela.
+- Um **retrato enviado** vira um cartão em pé.
 
 Ataques, magias e poderes são encenados na mesa e na tela dos jogadores: investida e golpe, flecha, esquiva quando
 erra, projéteis, raios, explosões na área exata da magia e cura, com cores pelo tipo de dano. O dano e a queda só

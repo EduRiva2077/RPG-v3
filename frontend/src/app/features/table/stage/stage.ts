@@ -5,13 +5,13 @@ import {
   TextureLoader, Vector2, Vector3, WebGLRenderer, ACESFilmicToneMapping, DoubleSide, AdditiveBlending,
 } from 'three';
 import { CellTest } from '../../../core/cells';
-import { Area, BoardToken, Cue, Prop, Terrain, TokenKind } from '../../../core/models';
+import { Appearance, Area, BoardToken, Cue, Prop, Terrain, TokenKind } from '../../../core/models';
 import { Act, place, pose } from './acting';
 import { areaShape } from './area';
 import { Effects, Struck } from './effects';
 import { FIGURE_SIDE, figure } from './figures';
 import { Cells, SQUARE_M, WALL_M, dots, wallGeometry, wallMaterial } from './ground';
-import { scenery } from './scenery';
+import { scenery, variant } from './scenery';
 import { Timing } from './timing';
 
 export interface Point {
@@ -71,6 +71,8 @@ interface Piece {
   rings: { active: Mesh; selected: Mesh; target: Mesh };
   picker: Mesh;
   height: number;
+  /** De onde saem as magias, na escala do modelo. */
+  tip?: number;
   walk: Vector3[];
   facing: number;
   fall: number;
@@ -242,11 +244,11 @@ export class Stage {
     this.fires.length = 0;
     const kinds = new Map<string, Prop[]>();
     for (const p of props) {
-      const key = `${p.type}|${p.type === 'PORTA' && p.open}`;
+      const key = `${p.type}|${p.type === 'PORTA' && p.open}|${variant(p)}`;
       kinds.set(key, [...(kinds.get(key) ?? []), p]);
     }
     for (const group of kinds.values()) {
-      const look = scenery(group[0].type, group[0].open);
+      const look = scenery(group[0].type, group[0].open, variant(group[0]));
       const solid = new InstancedMesh(look.model.solid, this.propMaterial, group.length);
       solid.castShadow = solid.receiveShadow = true;
       const glow = look.model.glow ? new InstancedMesh(look.model.glow, this.glow, group.length) : null;
@@ -280,7 +282,7 @@ export class Stage {
   setPropGhost(p: Omit<Prop, 'id'> | null): void {
     this.brushProp.clear();
     if (p) {
-      const { model } = scenery(p.type, p.open);
+      const { model } = scenery(p.type, p.open, variant(p));
       const m = new Mesh(model.solid, this.figureMaterials.faint);
       m.applyMatrix4(placement(p));
       this.brushProp.add(m);
@@ -290,7 +292,7 @@ export class Stage {
 
   // ---------- tokens
 
-  setTokens(tokens: BoardToken[], marks: Marks): void {
+  setTokens(tokens: BoardToken[], marks: Marks, looks: Record<string, Appearance> = {}): void {
     const seen = new Set(tokens.map((t) => t.id));
     for (const [id, piece] of this.pieces) {
       if (!seen.has(id)) {
@@ -300,7 +302,8 @@ export class Stage {
       }
     }
     for (const t of tokens) {
-      const look = [t.icon, t.kind, t.name, t.spaceM, t.imageAssetId].join('|');
+      const sheet = looks[t.id];
+      const look = [t.icon, t.kind, t.name, t.spaceM, t.imageAssetId, JSON.stringify(sheet)].join('|');
       let piece = this.pieces.get(t.id);
       if (piece && piece.look !== look) {
         this.scene.remove(piece.root);
@@ -308,7 +311,7 @@ export class Stage {
         piece = undefined;
       }
       const isNew = !piece;
-      piece ??= this.build(t, look);
+      piece ??= this.build(t, look, sheet);
       this.update(piece, t, marks, isNew);
       this.pieces.set(t.id, piece);
     }
@@ -320,7 +323,7 @@ export class Stage {
     this.redraw(true);
   }
 
-  private build(t: BoardToken, look: string): Piece {
+  private build(t: BoardToken, look: string, sheet?: Appearance): Piece {
     const scale = t.spaceM / 1.5;
     const r = t.spaceM / 2 - 0.08;
     const root = new Group();
@@ -332,6 +335,7 @@ export class Stage {
     const glows: Mesh[] = [];
     let arm: Group | null = null;
     let height = 1.6 * scale;
+    let tip: number | undefined;
     if (t.imageAssetId) {
       // Retrato enviado: vira um cartão em pé, sempre de frente para a câmera.
       const card = new Mesh(new CircleGeometry(0.62, 48), new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide }));
@@ -354,7 +358,9 @@ export class Stage {
       body.userData['card'] = true;
       height = 1.45 * scale;
     } else {
-      const model = figure(t.icon, t.kind, t.name);
+      const model = figure(t.icon, t.kind, t.name, sheet);
+      height = Math.max(0.7, model.tall + 0.09) * scale;
+      tip = model.tip;
       const join = (to: Group, solid: BufferGeometry, glow: BufferGeometry | null) => {
         const mesh = new Mesh(solid, this.figureMaterials.solid);
         mesh.castShadow = mesh.receiveShadow = true;
@@ -370,6 +376,7 @@ export class Stage {
         arm = new Group();
         arm.position.set(...model.arm.at);
         arm.userData['y'] = model.arm.at[1];
+        arm.userData['swing'] = model.arm.swing;
         join(arm, model.arm.solid, model.arm.glow);
         body.add(arm);
       }
@@ -387,7 +394,7 @@ export class Stage {
     picker.userData['id'] = t.id;
     this.pickers.add(picker);
     this.scene.add(root);
-    return { token: t, look, root, body, solids, glows, arm, life, rings, picker, height, walk: [], facing: 0, fall: t.defeated ? 1 : 0, hurt: 0, act: null, held: false };
+    return { token: t, look, root, body, solids, glows, arm, life, rings, picker, height, tip, walk: [], facing: 0, fall: t.defeated ? 1 : 0, hurt: 0, act: null, held: false };
   }
 
   private update(p: Piece, t: BoardToken, marks: Marks, isNew: boolean): void {
@@ -482,9 +489,8 @@ export class Stage {
         kind: cue.kind, start: now, impact: cue.kind === 'MELEE' ? when.impact : when.release,
         length: (cue.kind === 'MELEE' ? when.impact : when.release) + 0.55, way, reach: clamp(room, 0.3, 1.1 * scale),
       };
-      const staff = actor.token.icon === 'staff' || actor.token.icon === 'moon';
       const side = new Vector3(-way.z, 0, way.x).multiplyScalar((actor.token.imageAssetId ? 0 : cue.kind === 'RANGED' ? -0.25 : 0.32) * scale);
-      hand = from.clone().add(side).addScaledVector(way, 0.4 * scale).setY((cue.kind === 'RANGED' ? 1.05 : staff ? 1.86 : 1.4) * scale);
+      hand = from.clone().add(side).addScaledVector(way, 0.4 * scale).setY((cue.kind === 'RANGED' ? 1.05 : actor.tip ?? 1) * scale);
     }
     this.effects.play(cue, from, hand, struck, when);
     this.redraw(true);

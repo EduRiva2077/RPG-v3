@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Triple = [number, number, number];
+export type Spot = Triple;
 export interface Place {
   at?: Triple;
   turn?: Triple;
@@ -16,14 +17,19 @@ export interface Model {
   solid: BufferGeometry;
   glow: BufferGeometry | null;
   /** O braço da arma, que gira em torno do ombro. */
-  arm?: { solid: BufferGeometry; glow: BufferGeometry | null; at: Triple };
+  arm?: { solid: BufferGeometry; glow: BufferGeometry | null; at: Triple; swing: number };
+  /** Altura de onde saem as magias; sem ela, a mão. */
+  tip?: number;
+  /** Altura do modelo pronto, para o texto e a mira. */
+  tall: number;
 }
 
 /** Monta um modelo com formas simples coloridas por vértice, para cada peça custar uma chamada de desenho. */
 export class Sculpt {
   private readonly solid: BufferGeometry[] = [];
   private readonly glow: BufferGeometry[] = [];
-  private limbs?: { sculpt: Sculpt; at: Triple };
+  private limbs?: { sculpt: Sculpt; at: Triple; swing: number };
+  private from?: number;
 
   add(shape: BufferGeometry, color: string, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 }: Place = {}, glow = false): this {
     const g = shape.index ? shape.toNonIndexed() : shape;
@@ -72,20 +78,81 @@ export class Sculpt {
     return this.add(new DodecahedronGeometry(r, 0), color, place);
   }
 
-  /** Peças que se mexem juntas, nas mesmas coordenadas do corpo; at é o ombro. */
-  arm(at: Triple, build: (s: Sculpt) => void): this {
-    this.limbs = { sculpt: new Sculpt(), at };
+  /** Osso de um ponto a outro: pernas, pescoços, caudas. */
+  bone(from: Triple, to: Triple, r: number, tip: number, color: string, glow = false): this {
+    const a = new Vector3(...from);
+    const way = new Vector3(...to).sub(a);
+    const middle = a.addScaledVector(way, 0.5);
+    const turn = new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way.clone().normalize()));
+    return this.add(new CylinderGeometry(tip, r, way.length(), 9), color, { at: [middle.x, middle.y, middle.z], turn: [turn.x, turn.y, turn.z] }, glow);
+  }
+
+  /** Corrente de ossos que afina de r até tip, com juntas arredondadas. */
+  chain(points: Triple[], r: number, tip: number, color: string, glow = false): this {
+    const at = (i: number) => r + ((tip - r) * i) / (points.length - 1);
+    points.forEach((p, i) => {
+      this.add(new SphereGeometry(at(i), 9, 7), color, { at: p }, glow);
+      if (i) {
+        this.bone(points[i - 1], p, at(i - 1), at(i), color, glow);
+      }
+    });
+    return this;
+  }
+
+  /** Junta outra escultura a esta, com o braço dela: um torso sobre um cavalo, por exemplo. */
+  graft(other: Sculpt, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 }: Place = {}): this {
+    const scale = typeof size === 'number' ? new Vector3(size, size, size) : new Vector3(...size);
+    const m = new Matrix4().compose(new Vector3(...at), new Quaternion().setFromEuler(new Euler(...turn)), scale);
+    other.transform(m);
+    this.solid.push(...other.solid);
+    this.glow.push(...other.glow);
+    this.limbs = other.limbs ?? this.limbs;
+    this.from = other.from ?? this.from;
+    return this;
+  }
+
+  /** Muda as proporções de tudo o que já foi montado. */
+  resize(x: number, y = x, z = x): this {
+    this.transform(new Matrix4().makeScale(x, y, z));
+    return this;
+  }
+
+  private transform(m: Matrix4): void {
+    [...this.solid, ...this.glow].forEach((g) => g.applyMatrix4(m));
+    if (this.limbs) {
+      this.limbs.sculpt.transform(m);
+      const { x, y, z } = new Vector3(...this.limbs.at).applyMatrix4(m);
+      this.limbs.at = [x, y, z];
+    }
+    if (this.from !== undefined) {
+      this.from = new Vector3(0, this.from, 0).applyMatrix4(m).y;
+    }
+  }
+
+  tip(y: number): this {
+    this.from = y;
+    return this;
+  }
+
+  /** Peças que se mexem juntas, nas mesmas coordenadas do corpo; at é o ombro e swing, quanto do gesto elas fazem. */
+  arm(at: Triple, build: (s: Sculpt) => void, swing = 1): this {
+    this.limbs = { sculpt: new Sculpt(), at, swing };
     build(this.limbs.sculpt);
     return this;
   }
 
   done(): Model {
-    const model: Model = { solid: mergeGeometries(this.solid)!, glow: this.glow.length ? mergeGeometries(this.glow) : null };
+    const solid = mergeGeometries(this.solid)!;
+    solid.computeBoundingBox();
+    const model: Model = { solid, glow: this.glow.length ? mergeGeometries(this.glow) : null, tip: this.from, tall: solid.boundingBox!.max.y };
+    model.glow?.computeBoundingBox();
+    model.tall = Math.max(model.tall, model.glow?.boundingBox?.max.y ?? 0);
     if (this.limbs) {
-      const { sculpt, at } = this.limbs;
-      const { solid, glow } = sculpt.done();
+      const { sculpt, at, swing } = this.limbs;
+      const { solid: moving, glow, tall } = sculpt.done();
       const [x, y, z] = at;
-      model.arm = { solid: solid.translate(-x, -y, -z), glow: glow?.translate(-x, -y, -z) ?? null, at };
+      model.tall = Math.max(model.tall, tall);
+      model.arm = { solid: moving.translate(-x, -y, -z), glow: glow?.translate(-x, -y, -z) ?? null, at, swing };
     }
     return model;
   }

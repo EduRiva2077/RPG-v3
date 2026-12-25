@@ -5,7 +5,7 @@ import {
 import { assetUrl } from '../../core/api';
 import { iconPath } from '../../core/icons';
 import { cellsPath, decodeCells } from '../../core/cells';
-import { Area, BoardToken, Cue, MovePreview, Prop, Terrain } from '../../core/models';
+import { Appearance, Area, BoardToken, Cue, MovePreview, Prop, Terrain } from '../../core/models';
 import { paintTerrain } from '../../core/terrain';
 import { BoardView } from '../../core/view';
 import type { Stage } from './stage/stage';
@@ -101,6 +101,8 @@ export class BoardComponent {
   readonly targets = input<string[]>([]);
   /** O último golpe ou magia; o 3D encena cada um uma vez. */
   readonly cue = input<Cue | null>(null);
+  /** Raça, classe e equipamento de quem tem ficha, para a miniatura em 3D. */
+  readonly looks = input<Record<string, Appearance>>({});
 
   readonly selected = output<string | null>();
   readonly aimed = output<Aim>();
@@ -361,7 +363,7 @@ export class BoardComponent {
     });
     send((s) => s.setTokens(this.tokens(), {
       activeId: this.activeId(), selectedId: this.selectedId(), targets: this.targets(), draggedId: this.drag()?.tokenId ?? null,
-    }));
+    }, this.looks()));
     send((s) => s.setArea(this.area()));
   }
 

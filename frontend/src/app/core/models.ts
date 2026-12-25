@@ -201,6 +201,8 @@ export interface Board {
   chronicle: { id: number; round: number; message: string }[];
   canUndo: boolean;
   cue: Cue | null;
+  /** Por token; só personagens com ficha. */
+  looks: Record<string, Appearance>;
 }
 
 export type CueKind = 'MELEE' | 'RANGED' | 'SPELL' | 'POWER';
@@ -217,7 +219,16 @@ export interface Cue {
   targets: { tokenId: string; outcome: CueOutcome }[];
 }
 
+/** O que a ficha revela sobre a aparência: raça, classe e antecedente em text, e o que está equipado. */
+export interface Appearance {
+  text: string;
+  weapon: string | null;
+  armor: string | null;
+  shield: boolean;
+}
+
 export interface Display {
+  looks: Record<string, Appearance>;
   cue: Cue | null;
   sceneName: string;
   mapAssetId: string | null;
