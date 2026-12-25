@@ -11,7 +11,7 @@ public final class CampaignDtos {
     private CampaignDtos() {
     }
 
-    public record CreateCampaignRequest(@NotBlank @Size(max = 120) String name) {
+    public record CampaignRequest(@NotBlank @Size(max = 120) String name) {
     }
 
     public record CampaignResponse(UUID id, String name, Instant createdAt, Instant updatedAt) {

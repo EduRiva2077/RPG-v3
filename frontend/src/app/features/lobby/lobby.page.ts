@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Observable, forkJoin } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import { Campaign } from '../../core/models';
 
@@ -27,11 +28,21 @@ import { Campaign } from '../../core/models';
           @if (campaigns(); as list) {
             <ul class="entries">
               @for (c of list; track c.id) {
-                <li>
-                  <a [routerLink]="['/campanhas', c.id]">
-                    <strong>{{ c.name }}</strong>
-                    <span class="muted">{{ c.updatedAt | date: "d 'de' MMMM" }}</span>
-                  </a>
+                <li class="campaign">
+                  @if (editing() === c.id) {
+                    <form class="rename" (ngSubmit)="rename(c)" (keydown.escape)="editing.set(null)">
+                      <input #field name="rename" maxlength="120" autocomplete="off" aria-label="Nome da campanha" [(ngModel)]="newName" />
+                      <button class="btn primary" [disabled]="busy() || !newName.trim()">Salvar</button>
+                      <button type="button" class="btn quiet" (click)="editing.set(null)">Cancelar</button>
+                    </form>
+                  } @else {
+                    <a [routerLink]="['/campanhas', c.id]">
+                      <strong>{{ c.name }}</strong>
+                      <span class="muted">{{ c.updatedAt | date: "d 'de' MMMM" }}</span>
+                    </a>
+                    <button type="button" class="btn quiet" [disabled]="busy()" [attr.aria-label]="'Editar ' + c.name" (click)="edit(c)">Editar</button>
+                    <button type="button" class="btn quiet" [disabled]="busy()" [attr.aria-label]="'Excluir ' + c.name" (click)="remove(c)">Excluir</button>
+                  }
                 </li>
               } @empty {
                 <li class="entry muted">Nenhuma campanha ainda. Dê um nome à primeira para começar.</li>
@@ -49,8 +60,19 @@ import { Campaign } from '../../core/models';
     .lead { margin: 1.2rem 0 clamp(2rem, 8vh, 4.5rem); font-size: 1.25rem; color: #cfc0bd; }
     form { display: flex; gap: .6rem; max-width: 38rem; margin-bottom: 1rem; }
     section { max-width: 38rem; margin-top: 1rem; overflow: hidden; }
+    .campaign { display: flex; align-items: center; gap: .3rem; padding-right: .6rem; border-bottom: 1px solid var(--line); }
+    .campaign:last-child { border-bottom: 0; }
+    .campaign a { flex: 1; min-width: 0; border-bottom: 0; }
+    .campaign strong { overflow-wrap: anywhere; }
+    .campaign a .muted { white-space: nowrap; }
+    form.rename { flex: 1; margin: 0; max-width: none; padding: .55rem 0 .55rem .6rem; }
+    .rename input { flex: 1; min-width: 0; }
     p.entry { padding: .9rem 1.1rem; }
-    @media (max-width: 32rem) { form { flex-direction: column; } }
+    @media (max-width: 32rem) {
+      form { flex-direction: column; }
+      .campaign { flex-wrap: wrap; justify-content: flex-end; padding-bottom: .4rem; }
+      .campaign a { flex-basis: 100%; }
+    }
   `,
 })
 export class LobbyPage {
@@ -60,12 +82,58 @@ export class LobbyPage {
   readonly campaigns = signal<Campaign[] | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
+  readonly editing = signal<string | null>(null);
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   name = '';
+  newName = '';
 
   constructor() {
+    effect(() => this.field()?.nativeElement.focus());
     this.api.campaigns().subscribe({
       next: (list) => this.campaigns.set(list),
       error: (e) => this.error.set(errorMessage(e)),
+    });
+  }
+
+  edit(c: Campaign): void {
+    this.newName = c.name;
+    this.editing.set(c.id);
+  }
+
+  rename(c: Campaign): void {
+    const name = this.newName.trim();
+    if (!name || this.busy()) {
+      return;
+    }
+    this.run(this.api.renameCampaign(c.id, name), (saved) => {
+      this.campaigns.update((list) => list!.map((x) => (x.id === c.id ? saved : x)));
+      this.editing.set(null);
+    });
+  }
+
+  /** Conta o que existe dentro antes de perguntar: o Mestre precisa saber o que vai perder. */
+  remove(c: Campaign): void {
+    this.run(forkJoin([this.api.scenes(c.id), this.api.characters(c.id)]), ([scenes, sheets]) => {
+      const lost = [count(scenes.length, 'cena', 'cenas'), count(sheets.length, 'ficha', 'fichas')].filter(Boolean).join(' e ');
+      const message = `Excluir a campanha "${c.name}"${lost ? ` com ${lost}` : ''}? Tudo o que foi criado nela será apagado. Isso não pode ser desfeito.`;
+      if (confirm(message)) {
+        this.run(this.api.deleteCampaign(c.id), () => this.campaigns.update((list) => list!.filter((x) => x.id !== c.id)));
+      }
+    });
+  }
+
+  private run<T>(call: Observable<T>, done: (result: T) => void): void {
+    this.busy.set(true);
+    this.error.set('');
+    call.subscribe({
+      next: (result) => {
+        this.busy.set(false);
+        done(result);
+      },
+      error: (e) => {
+        this.error.set(errorMessage(e));
+        this.busy.set(false);
+      },
     });
   }
 
@@ -84,3 +152,5 @@ export class LobbyPage {
     });
   }
 }
+
+const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : '');

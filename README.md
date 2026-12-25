@@ -26,7 +26,8 @@ docker compose up --build
 
 ## Usar a mesa
 
-1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa).
+1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa). Na lista inicial, **Editar** troca o nome da campanha
+   e **Excluir** apaga ela com cenas, fichas e forja, depois de confirmar.
 2. Na campanha, crie as fichas em **Personagens** e, se quiser, armas, magias, ataques e poderes próprios na **Forja**.
 3. No **modo Mestre**, coloque os personagens no mapa e os inimigos do Manual dos Monstros.
 4. Em **Névoa**, cubra o mapa, revele aos poucos e marque terreno difícil arrastando o pincel.

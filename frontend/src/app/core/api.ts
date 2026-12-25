@@ -24,6 +24,12 @@ export class Api {
   createCampaign(name: string): Observable<Campaign> {
     return this.http.post<Campaign>('/api/v1/campaigns', { name });
   }
+  renameCampaign(id: string, name: string): Observable<Campaign> {
+    return this.http.put<Campaign>(`/api/v1/campaigns/${id}`, { name });
+  }
+  deleteCampaign(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/campaigns/${id}`);
+  }
 
   scenes(campaignId: string): Observable<Scene[]> {
     return this.http.get<Scene[]>(`/api/v1/campaigns/${campaignId}/scenes`);
