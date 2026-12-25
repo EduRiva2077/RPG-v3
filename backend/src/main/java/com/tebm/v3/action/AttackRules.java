@@ -94,6 +94,10 @@ final class AttackRules {
         int bonus = attack.attackBonus();
         int damage = attack.damageBonus();
         List<String> notes = new ArrayList<>();
+        if (attacker.divinity() != null && attacker.divinity().battleSense() > 0) {
+            bonus += attacker.divinity().battleSense();
+            notes.add("Sentidos de Batalha: +" + attacker.divinity().battleSense() + " no ataque");
+        }
         for (ActiveEffect e : attacker.getEffects()) {
             if (applies(e, option, melee)) {
                 if (e.attacks() != null) {
@@ -176,7 +180,7 @@ final class AttackRules {
         if (ability.equals("DES") && t.getStance() == Stance.ESQUIVANDO) {
             notes.add("Vantagem: esquivando");
         }
-        if (magic && t.getDefenses().magicResistance()) {
+        if (magic && t.currentDefenses().magicResistance()) {
             notes.add("Vantagem: resistência à magia");
         }
         return notes.isEmpty() ? null : String.join("; ", notes);
@@ -188,12 +192,12 @@ final class AttackRules {
                 && incapacity(o) == null && distance(scene, o, target) <= SQUARE_M + EPSILON);
     }
 
-    static AttackRoll roll(AttackPreview preview, Token target, List<Integer> d20) {
-        int natural = switch (preview.mode()) {
+    static AttackRoll roll(AttackPreview preview, Token attacker, Token target, List<Integer> d20) {
+        int natural = attacker.natural(switch (preview.mode()) {
             case NORMAL -> d20.getFirst();
             case ADVANTAGE -> d20.stream().mapToInt(i -> i).max().orElseThrow();
             case DISADVANTAGE -> d20.stream().mapToInt(i -> i).min().orElseThrow();
-        };
+        });
         int total = natural + preview.bonus();
         boolean hit = natural == 20 || (natural != 1 && total >= preview.targetArmorClass());
         boolean critical = hit && (natural >= preview.criticalFrom() || autoCritical(target, preview.distanceM()));

@@ -61,6 +61,8 @@ export class TablePage implements OnInit {
   readonly travelers = signal<TravelingCharacter[]>([]);
   readonly characters = signal<Character[] | null>(null);
   readonly forge = signal<Forge | null>(null);
+  /** A campanha usa Deuses e Divindades. */
+  readonly divineRules = signal(false);
   readonly ownCreature = signal(false);
   readonly givingExperience = signal(false);
   readonly spoils = computed(() => !this.store.inCombat() && !!this.store.board()?.tokens.some((t) => t.experienceToGive));
@@ -134,6 +136,7 @@ export class TablePage implements OnInit {
   }
 
   private loadForge(): void {
+    this.api.campaign(this.store.scene()!.campaignId).subscribe({ next: (c) => this.divineRules.set(c.divineRules), error: () => undefined });
     this.api.forge(this.store.scene()!.campaignId).subscribe({ next: (f) => this.forge.set(f), error: () => undefined });
   }
 
@@ -295,12 +298,12 @@ export class TablePage implements OnInit {
     });
   }
 
-  addCreature(sheet: TokenRequest): void {
+  addCreature(sheet: TokenRequest, creature: string | null = null): void {
     const numbers = this.store.board()!.tokens
       .map((t) => (t.name === sheet.name ? 1 : t.name.startsWith(sheet.name + ' ') ? Number(t.name.slice(sheet.name.length + 1)) : 0))
       .filter((n) => !Number.isNaN(n));
     const last = Math.max(0, ...numbers);
-    this.add(last ? { ...sheet, name: `${sheet.name} ${last + 1}` } : sheet);
+    this.add(last ? { ...sheet, name: `${sheet.name} ${last + 1}` } : sheet, creature);
   }
 
   addOwn(sheet: TokenRequest): void {
@@ -308,9 +311,9 @@ export class TablePage implements OnInit {
     this.ownCreature.set(false);
   }
 
-  private add(sheet: TokenRequest): void {
+  private add(sheet: TokenRequest, creature: string | null): void {
     const at = this.map()!.center();
-    this.store.run((api, scene) => api.createToken(scene, sheet, at.x, at.y), (b) => {
+    this.store.run((api, scene) => api.createToken(scene, sheet, at.x, at.y, creature), (b) => {
       this.select(b.tokens[b.tokens.length - 1].id);
     });
   }
@@ -419,7 +422,7 @@ export class TablePage implements OnInit {
   /** Uma linha para a ficha: "Resiste a fogo. Imune a veneno." */
   defenses(t: Token): string {
     const d = t.currentDefenses;
-    return [d.resist.length ? `Resiste a ${d.resist.join(', ')}` : '', d.immune.length ? `Imune a ${d.immune.join(', ')}` : '',
+    return [d.divine ? 'Metade de todo dano, nenhum de armas comuns' : d.resist.length ? `Resiste a ${d.resist.join(', ')}` : '', d.immune.length ? `Imune a ${d.immune.join(', ')}` : '',
       d.vulnerable.length ? `Vulnerável a ${d.vulnerable.join(', ')}` : '', d.magicResistance ? 'Resistência à magia' : '']
       .filter(Boolean).join('. ');
   }

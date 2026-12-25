@@ -8,6 +8,7 @@ import com.tebm.v3.token.Condition;
  *
  * @param cost         quanto gasta da reserva; variableCost deixa o Mestre escolher
  * @param amount       o que o número faz nos alvos; BUDGET reparte uma quantia de cura entre eles
+ *                     (FELL derruba a 0 PV quem falha)
  * @param budget       quantia de BUDGET; null usa o que resta na reserva e gasta o que for repartido
  * @param condition    condição de quem falha na resistência (ou de todos, sem saveAbility)
  * @param effect       efeito que fica nos alvos
@@ -22,13 +23,30 @@ public record Power(String id, String name, String source, Cost economy, Pool po
 
     public enum Targets { SELF, ONE, MANY }
 
-    public enum Amount { NONE, HEAL, TEMPORARY, DAMAGE, BUDGET }
+    public enum Amount { NONE, HEAL, TEMPORARY, DAMAGE, BUDGET, FELL }
 
-    static Builder of(String id, String name, String source, Cost economy) {
+    /** O mesmo poder causando o dano máximo, sem dados a rolar. */
+    public Power maximized() {
+        return amount != Amount.DAMAGE || dice == null ? this : new Power(id, name, source, economy, pool, cost, variableCost, targets,
+                rangeM, amount, null, bonus + maximum(dice), budget, damageType, saveAbility, saveDc, halfOnSave, condition, effect,
+                extraAction, note);
+    }
+
+    /** O maior resultado de "2d6 + 1d8"; 0 sem dados. */
+    public static int maximum(String dice) {
+        int total = 0;
+        for (String part : dice == null ? new String[0] : dice.split(" \\+ ")) {
+            String[] d = part.split("d");
+            total += Integer.parseInt(d[0]) * (d.length > 1 ? Integer.parseInt(d[1]) : 1);
+        }
+        return total;
+    }
+
+    public static Builder of(String id, String name, String source, Cost economy) {
         return new Builder(id, name, source, economy);
     }
 
-    static final class Builder {
+    public static final class Builder {
         private final String id;
         private final String name;
         private final String source;
@@ -58,47 +76,47 @@ public record Power(String id, String name, String source, Cost economy, Pool po
             this.economy = economy;
         }
 
-        Builder pool(Pool p) {
+        public Builder pool(Pool p) {
             pool = p;
             return this;
         }
 
-        Builder cost(int n) {
+        public Builder cost(int n) {
             cost = n;
             return this;
         }
 
-        Builder variable() {
+        public Builder variable() {
             variable = true;
             return this;
         }
 
-        Builder one(double metres) {
+        public Builder one(double metres) {
             targets = Targets.ONE;
             range = metres;
             return this;
         }
 
-        Builder many(double metres) {
+        public Builder many(double metres) {
             targets = Targets.MANY;
             range = metres;
             return this;
         }
 
-        Builder heal(String dice, int bonus) {
+        public Builder heal(String dice, int bonus) {
             amount = Amount.HEAL;
             this.dice = dice;
             this.bonus = bonus;
             return this;
         }
 
-        Builder temporary(int n) {
+        public Builder temporary(int n) {
             amount = Amount.TEMPORARY;
             bonus = n;
             return this;
         }
 
-        Builder damage(String dice, int bonus, String type) {
+        public Builder damage(String dice, int bonus, String type) {
             amount = Amount.DAMAGE;
             this.dice = dice;
             this.bonus = bonus;
@@ -106,44 +124,50 @@ public record Power(String id, String name, String source, Cost economy, Pool po
             return this;
         }
 
-        Builder budget(Integer total) {
+        /** Derruba a 0 PV. */
+        public Builder fell() {
+            amount = Amount.FELL;
+            return this;
+        }
+
+        public Builder budget(Integer total) {
             amount = Amount.BUDGET;
             budget = total;
             return this;
         }
 
-        Builder save(String ability, int dc) {
+        public Builder save(String ability, int dc) {
             save = ability;
             this.dc = dc;
             return this;
         }
 
-        Builder half() {
+        public Builder half() {
             half = true;
             return this;
         }
 
-        Builder condition(Condition c) {
+        public Builder condition(Condition c) {
             condition = c;
             return this;
         }
 
-        Builder effect(ActiveEffect.Builder e) {
+        public Builder effect(ActiveEffect.Builder e) {
             effect = e.build();
             return this;
         }
 
-        Builder extraAction() {
+        public Builder extraAction() {
             extraAction = true;
             return this;
         }
 
-        Builder note(String text) {
+        public Builder note(String text) {
             note = text;
             return this;
         }
 
-        Power build() {
+        public Power build() {
             return new Power(id, name, source, economy, pool, cost, variable, targets, range, amount, dice, bonus, budget, type,
                     save, dc, half, condition, effect, extraAction, note);
         }

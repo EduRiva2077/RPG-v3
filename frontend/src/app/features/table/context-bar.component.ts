@@ -18,7 +18,7 @@ import { EffectFormComponent } from '../../core/effect-form.component';
         <label class="field"><span>Tipo de dano</span>
           <select name="type" [(ngModel)]="damageType"><option [ngValue]="null">Sem tipo</option>
             @for (t of damageTypes; track t) { <option [ngValue]="t">{{ t }}</option> }</select></label>
-        @if (token().currentDefenses.onlyNonMagical && damageType) {
+        @if ((token().currentDefenses.onlyNonMagical || token().currentDefenses.divine) && damageType) {
           <label class="check"><input type="checkbox" name="magical" [(ngModel)]="magical" /> Mágico</label>
         }
         <button type="button" class="btn primary" [disabled]="!valid() || busy()" (click)="apply(-1)">Dano</button>

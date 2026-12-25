@@ -1,6 +1,8 @@
 package com.tebm.v3.token;
 
 import com.tebm.v3.character.CharacterClass;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.DivineTraits;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -44,7 +46,8 @@ public final class TokenDtos {
             @Size(max = 20) List<@NotNull String> weapons,
             @Size(max = 120) List<@NotNull String> spells,
             @Min(0) @Max(1_000_000) int experiencePoints,
-            Defenses defenses
+            Defenses defenses,
+            /* null = mortal */ @Valid DivineSheet divine
     ) {
     }
 
@@ -60,7 +63,8 @@ public final class TokenDtos {
     }
 
     /** Posição onde o Mestre soltou o token novo; o backend encaixa no espaço livre mais próximo. */
-    public record CreateTokenRequest(@NotNull @Valid TokenRequest sheet, double x, double y) {
+    public record CreateTokenRequest(@NotNull @Valid TokenRequest sheet, double x, double y,
+                                     /* id do bestiário; null para criatura do Mestre */ @Size(max = 80) String creature) {
     }
 
     /** Resultado já somado dos dados físicos: negativo é dano, positivo é cura. */
@@ -79,7 +83,7 @@ public final class TokenDtos {
     public record ConditionsRequest(@NotNull Set<@NotNull Condition> conditions) {
     }
 
-    public record AbilityResponse(String code, int score, int modifier, int save) {
+    public record AbilityResponse(String code, int score, int modifier, int save, /* o valor da ficha */ int base) {
     }
 
     public record SlotResponse(int level, int max, int used) {
@@ -140,7 +144,10 @@ public final class TokenDtos {
             Defenses defenses,
             Defenses currentDefenses,
             int exhaustion,
-            List<ActiveEffect> effects
+            List<ActiveEffect> effects,
+            /* da ficha, sem o bônus divino */ int baseProficiencyBonus,
+            DivineSheet divine,
+            /* null = mortal */ DivineTraits divinity
     ) {
         public static TokenResponse from(Token t) {
             return new TokenResponse(t.getId(), t.getName(), t.getSubtitle(), t.getKind(), t.getSize(),
@@ -149,7 +156,8 @@ public final class TokenDtos {
                     t.getMovementUsedM(), t.getInitiative(),
                     t.getConditions().stream().sorted().map(ConditionResponse::from).toList(),
                     Stream.of("FOR", "DES", "CON", "INT", "SAB", "CAR").map(code -> new AbilityResponse(code,
-                            t.getAbilities().score(code), t.getAbilities().modifier(code), t.saveBonus(code))).toList(),
+                            t.getAbilities().score(code), t.getAbilities().modifier(code), t.saveBonus(code),
+                            t.getSheetAbilities().score(code))).toList(),
                     t.getNotes(), t.getLevel(), t.getCharacterClass(), t.getProficiencyBonus(), t.getSaveBonuses(),
                     t.getAttacks(), t.getWeapons(), t.getSpells(), t.spellAttackBonus(), t.spellSaveDc(),
                     IntStream.rangeClosed(1, 9).filter(l -> t.slotsMax(l) > 0)
@@ -157,7 +165,8 @@ public final class TokenDtos {
                     t.getStance() == null ? null : t.getStance().label(), t.isDead(), t.isStable(),
                     t.getDeathSuccesses(), t.getDeathFailures(), t.getConcentration(), t.getConcentrationDc(),
                     t.getCharacterId(), t.getTemporaryHitPoints(), t.getExperiencePoints(), t.hasExperienceToGive(),
-                    t.getSheetHitPoints(), t.currentArmorClass(), t.getDefenses(), t.currentDefenses(), t.getExhaustion(), t.getEffects());
+                    t.getSheetHitPoints(), t.currentArmorClass(), t.getDefenses(), t.currentDefenses(), t.getExhaustion(), t.getEffects(),
+                    t.getSheetProficiency(), t.getDivine(), DivineTraits.of(t.divinity(), t.getAbilities(), t.getProficiencyBonus()));
         }
     }
 }

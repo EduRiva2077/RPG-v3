@@ -53,6 +53,9 @@ final class TurnBudget {
         if (o.blocked() != null) {
             return o.blocked();
         }
+        if (granted() && (o.economy() == Economy.ACTION || o.economy() == Economy.BONUS || o.economy() == Economy.MARTIAL_ARTS)) {
+            return null;
+        }
         if (!charged) {
             return o.economy() == Economy.FLURRY && ki() < 1 ? "Sem pontos de chi" : null;
         }
@@ -75,6 +78,19 @@ final class TurnBudget {
         };
     }
 
+    /** Ação divina comprada e ainda não usada. */
+    private boolean granted() {
+        return charged && use.granted();
+    }
+
+    private boolean spendGrant() {
+        if (granted()) {
+            token.setTurnUse(use.granting(false));
+            return true;
+        }
+        return false;
+    }
+
     private String bonusRefusal() {
         return use.bonusUsed() ? "A ação bônus já foi usada" : null;
     }
@@ -84,7 +100,7 @@ final class TurnBudget {
         if (startsFlurry) {
             token.spendKi();
         }
-        if (!charged) {
+        if (!charged || (o.economy() != Economy.FLURRY && o.economy() != Economy.OFF_HAND && spendGrant())) {
             return;
         }
         if (!ownTurn) {
@@ -101,7 +117,7 @@ final class TurnBudget {
     }
 
     String refusal(Power.Cost cost) {
-        if (!charged || cost == Power.Cost.FREE) {
+        if (!charged || cost == Power.Cost.FREE || (granted() && cost != Power.Cost.REACTION)) {
             return null;
         }
         if (cost == Power.Cost.REACTION) {
@@ -112,7 +128,7 @@ final class TurnBudget {
     }
 
     void spend(Power.Cost cost) {
-        if (charged && cost != Power.Cost.FREE) {
+        if (charged && cost != Power.Cost.FREE && (cost == Power.Cost.REACTION || !spendGrant())) {
             token.setTurnUse(cost == Power.Cost.REACTION ? use.withReaction() : cost == Power.Cost.BONUS ? use.withBonus(0)
                     : use.withAction(TurnUse.OTHER));
         }
@@ -124,7 +140,7 @@ final class TurnBudget {
 
     /** Magias com vários raios repetem a jogada de ataque: a mesma magia não cobra outra ação. */
     String refusal(Spell spell) {
-        if (!charged || continues(spell)) {
+        if (!charged || granted() || continues(spell)) {
             return null;
         }
         return switch (cost(spell)) {
@@ -136,7 +152,7 @@ final class TurnBudget {
     }
 
     void spend(Spell spell) {
-        if (!charged || continues(spell)) {
+        if (!charged || spendGrant() || continues(spell)) {
             return;
         }
         token.setTurnUse(switch (cost(spell)) {
@@ -160,7 +176,7 @@ final class TurnBudget {
      * para isso quando a ação já foi gasta.
      */
     String refusalForManeuver(boolean dodge) {
-        if (!charged) {
+        if (!charged || granted()) {
             return null;
         }
         if (!ownTurn) {
@@ -170,7 +186,7 @@ final class TurnBudget {
     }
 
     void spendManeuver(boolean dodge) {
-        if (!charged) {
+        if (!charged || spendGrant()) {
             return;
         }
         if (cunning(dodge)) {

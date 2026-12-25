@@ -33,14 +33,21 @@ public class CampaignService {
 
     @Transactional
     public CampaignResponse create(CampaignRequest request) {
-        return CampaignResponse.from(repository.save(Campaign.create(request.name())));
+        return CampaignResponse.from(repository.save(edited(Campaign.create(request.name()), request)));
     }
 
     @Transactional
     public CampaignResponse rename(UUID id, CampaignRequest request) {
         Campaign campaign = require(id);
         campaign.rename(request.name());
-        return CampaignResponse.from(campaign);
+        return CampaignResponse.from(edited(campaign, request));
+    }
+
+    private static Campaign edited(Campaign campaign, CampaignRequest request) {
+        if (request.divineRules() != null) {
+            campaign.setDivineRules(request.divineRules());
+        }
+        return campaign;
     }
 
     /** Cenas, fichas, forja e decisões do Oráculo saem junto: o banco apaga em cascata. */

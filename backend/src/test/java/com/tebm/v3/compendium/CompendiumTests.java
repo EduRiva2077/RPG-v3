@@ -1,6 +1,10 @@
 package com.tebm.v3.compendium;
 
+import com.tebm.v3.divine.DivineTalent;
+import com.tebm.v3.power.Pool;
+import com.tebm.v3.power.Power;
 import com.tebm.v3.token.Attack;
+import com.tebm.v3.token.Condition;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -39,7 +43,8 @@ class CompendiumTests {
 
     @Test
     void readsMonsterStatBlocks() {
-        assertThat(BOOKS.monsters()).hasSizeGreaterThan(340);
+        assertThat(BOOKS.monsters()).hasSizeGreaterThan(420).extracting(Monster::id)
+                .contains("tarrasque", "vampiro", "abolete", "pantera-deslocadora", "rei-rainha-do-povo-lagarto", "sucubo-incubo");
         Monster goblin = BOOKS.monsters().stream().filter(m -> m.id().equals("goblin")).findFirst().orElseThrow();
         assertThat(goblin.armorClass()).isEqualTo(15);
         assertThat(goblin.hitPoints()).isEqualTo(7);
@@ -91,5 +96,51 @@ class CompendiumTests {
         assertThat(byName.get("orc").defenses()).isEqualTo(com.tebm.v3.token.Defenses.NONE);
         long defended = BOOKS.monsters().stream().filter(m -> !m.defenses().equals(com.tebm.v3.token.Defenses.NONE)).count();
         assertThat(defended).isGreaterThan(100);
+    }
+
+    @Test
+    void defensesOfThingsTheCreatureMakesAreNotItsOwn() {
+        assertThat(BOOKS.findMonster("ettercap").defenses()).isEqualTo(com.tebm.v3.token.Defenses.NONE);
+        assertThat(BOOKS.findMonster("goblin").defenses().magicResistance()).isFalse();
+    }
+
+    @Test
+    void monstersBringTheirPowersAndSpells() {
+        Power breath = power("dragao-de-bronze-adulto", "Sopro Elétrico");
+        assertThat(breath.dice()).isEqualTo("12d10");
+        assertThat(breath.saveAbility()).isEqualTo("DES");
+        assertThat(breath.saveDc()).isEqualTo(19);
+        assertThat(breath.halfOnSave()).isTrue();
+        assertThat(breath.pool().recovery()).isEqualTo(Pool.Rest.RECHARGE);
+        assertThat(power("dragao-de-bronze-adulto", "Sopro Repulsivo").pool()).isEqualTo(breath.pool());
+        Power wings = power("dragao-vermelho-adulto", "Ataque com Asas");
+        assertThat(wings.cost()).isEqualTo(2);
+        assertThat(wings.pool().max()).isEqualTo(3);
+        assertThat(Pool.returnsEachTurn(wings.pool().id())).isTrue();
+        assertThat(power("carnical", "Efeito de Garras").condition()).isEqualTo(Condition.PARALISADO);
+        assertThat(power("deva", "Toque Curativo").dice()).isEqualTo("4d8");
+        Monster lich = BOOKS.findMonster("lich");
+        assertThat(lich.casting().slots()).containsExactly(4, 3, 3, 3, 3, 1, 1, 1, 1);
+        assertThat(lich.casting().ability()).isEqualTo("INT");
+        assertThat(lich.spells()).contains("bola-de-fogo", "dedo-da-morte");
+        assertThat(BOOKS.monsters()).flatExtracting(Monster::powers).hasSizeGreaterThan(450)
+                .extracting(p -> ((Power) p).name()).noneMatch(n -> ((String) n).isBlank());
+    }
+
+    private static Power power(String monster, String name) {
+        return BOOKS.findMonster(monster).powers().stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void readsDivineTalentsWithTheirRequirements() {
+        assertThat(BOOKS.divineTalents()).hasSize(37).allSatisfy(t -> assertThat(t.text()).isNotBlank());
+        DivineTalent annihilate = BOOKS.findDivineTalent("ataque-aniquilador");
+        assertThat(annihilate.minRank()).isEqualTo(10);
+        assertThat(annihilate.abilities()).containsExactly("FOR");
+        assertThat(annihilate.score()).isEqualTo(22);
+        assertThat(BOOKS.findDivineTalent("alterar-realidade").abilities()).containsExactlyInAnyOrder("CAR", "INT", "SAB");
+        assertThat(BOOKS.findDivineTalent("monge-divino").requiredClass()).isEqualTo(com.tebm.v3.character.CharacterClass.MONGE);
+        assertThat(BOOKS.findDivineTalent("poderio-divino").requirement()).isNull();
+        assertThat(BOOKS.divine()).extracting(Section::title).contains("Aura Divina", "Ações Divinas", "Poderio Divino");
     }
 }

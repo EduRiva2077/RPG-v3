@@ -46,7 +46,7 @@ public class Attacks {
     }
 
     private List<AttackOption> ofCreature(Token token) {
-        List<AttackOption> options = new ArrayList<>(token.getAttacks().stream().map(AttackOption::plain).toList());
+        List<AttackOption> options = new ArrayList<>(token.getAttacks().stream().map(a -> AttackOption.plain(raised(a, token))).toList());
         int strength = token.getAbilities().modifier("FOR");
         int dexterity = token.getAbilities().modifier("DES");
         for (String id : token.getWeapons()) {
@@ -69,11 +69,17 @@ public class Attacks {
         return options;
     }
 
+    /** O bônus do livro já traz a proficiência da criatura; falta a divina. */
+    private static Attack raised(Attack a, Token token) {
+        return token.divinity() == null ? a : new Attack(a.name(), a.reachM(), a.rangeM(), a.longRangeM(),
+                a.attackBonus() + token.divinity().proficiency(), a.dice(), a.damageBonus(), a.damageType());
+    }
+
     public List<AttackOption> of(PlayerCharacter character) {
         CharacterSheet s = character.getSheet();
         int level = character.getLevel();
         AbilityScores abilities = s.abilities();
-        int proficiency = CharacterClass.proficiencyBonus(level);
+        int proficiency = CharacterRules.proficiency(s, level);
         int strength = abilities.modifier("FOR");
         int dexterity = abilities.modifier("DES");
         boolean monk = CharacterRules.monkInForm(s);

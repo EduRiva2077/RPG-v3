@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { damageText, spellLevel } from '../../core/compendium';
+import { RECOVERY, damageText, spellLevel } from '../../core/compendium';
 import { Attack, Cover, DamagePart, Pool, PowerCost, PowerOption, RollMode, Spell, Token, TurnAction } from '../../core/models';
 import { ActionStore } from './action.store';
 import { TableStore } from './table.store';
@@ -44,17 +44,21 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
           @if (pools().length) {
             <ul class="pools">
               @for (p of pools(); track p.pool.id) {
-                <li><span>{{ p.pool.label }} <small class="muted">descanso {{ p.pool.recovery === 'SHORT' ? 'curto' : 'longo' }}</small></span>
+                <li><span>{{ p.pool.label }} <small class="muted">{{ recovery[p.pool.recovery] }}</small></span>
+                  @if (p.pool.recovery === 'RECHARGE') {
+                    <button type="button" class="btn" [disabled]="table.busy() || !p.used" (click)="setUsed(p.pool.id, 0)">{{ p.used ? 'Recarregou' : 'Pronto' }}</button>
+                  } @else {
                   <button type="button" class="btn" [attr.aria-label]="'Gastar ' + p.pool.label" [disabled]="table.busy() || p.used >= p.pool.max" (click)="setUsed(p.pool.id, p.used + 1)">−</button>
                   <strong>{{ p.pool.max - p.used }}/{{ p.pool.max }}</strong>
-                  <button type="button" class="btn" [attr.aria-label]="'Recuperar ' + p.pool.label" [disabled]="table.busy() || !p.used" (click)="setUsed(p.pool.id, p.used - 1)">+</button></li>
+                  <button type="button" class="btn" [attr.aria-label]="'Recuperar ' + p.pool.label" [disabled]="table.busy() || !p.used" (click)="setUsed(p.pool.id, p.used - 1)">+</button>
+                  }</li>
               }
             </ul>
           }
           <ul class="list">
             @for (x of o.powers; track x.power.id) {
               <li><button type="button" [disabled]="!!x.blocked" (click)="a.choosePower(x.power)">
-                <strong>{{ x.power.name }}</strong><span class="muted">{{ x.blocked ?? costLabel[x.power.economy] }}</span></button></li>
+                <strong>{{ x.power.name }}</strong><span class="muted">{{ x.blocked ?? (x.power.cost > 1 && x.power.pool ? 'Custa ' + x.power.cost : costLabel[x.power.economy]) }}</span></button></li>
             }
           </ul>
         }
@@ -103,7 +107,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
 
       @if (a.spell(); as s) {
         <p class="muted">{{ level(s.level) }}. {{ s.castingTime }}. Alcance {{ s.range }}. {{ s.duration }}.</p>
-        @if (s.level > 0 && !a.roll()) {
+        @if (s.level > 0 && token().slots.length && !a.roll()) {
           <div class="row">
             <label class="field slot"><span>Espaço usado</span>
               <select [ngModel]="a.slotLevel()" (ngModelChange)="a.setSlot(+$event)">
@@ -148,7 +152,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
             }
             <button class="btn primary" [disabled]="!powerReady() || table.busy()">Usar</button>
           </form>
-          @if (w.amount !== 'NONE' && w.amount !== 'BUDGET') {
+          @if (w.amount !== 'NONE' && w.amount !== 'BUDGET' && w.amount !== 'FELL') {
             <p class="muted">@if (w.bonus) { O sistema {{ w.dice ? 'soma' : 'aplica' }} {{ w.dice ? signed(w.bonus) : w.bonus }}. } {{ w.amount === 'HEAL' ? 'Cura' : w.amount === 'TEMPORARY' ? 'PV temporários' : 'Dano: ' + (w.damageType ?? 'sem tipo') }}.</p>
           }
         }
@@ -247,6 +251,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
           <button class="btn primary" [disabled]="!ready() || table.busy()">Conjurar</button>
         </form>
         @if (a.spellPreview(); as p) {
+          @if (!p.dice && p.diceBonus && !p.healing) { <p class="muted">Dano máximo, sem rolar: {{ p.diceBonus }}.</p> }
           @if (p.dice) {
             <p class="muted">@if (p.diceBonus) { O sistema soma {{ signed(p.diceBonus) }}. } {{ p.healing ? 'Cura' : 'Dano: ' + (p.damageType ?? 'ver descrição') }}.</p>
           }
@@ -317,6 +322,7 @@ export class ActionPanelComponent {
   readonly modeLabel = MODES;
   readonly costLabel = COSTS;
   readonly factor = FACTORS;
+  readonly recovery = RECOVERY;
   readonly covers: { id: Cover; label: string }[] = [
     { id: 'NONE', label: 'Sem cobertura' }, { id: 'HALF', label: 'Meia' }, { id: 'THREE_QUARTERS', label: 'Três quartos' },
   ];

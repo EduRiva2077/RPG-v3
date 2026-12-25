@@ -45,6 +45,11 @@ final class Riders {
                 riders.add(new Rider("efeito-" + e.id(), e.name(), e.extraDice(), type, false, true, false, null, 0));
             }
         }
+        if (attacker.divinity() != null && attacker.divinity().has("poderio-divino")) {
+            boolean greatest = attacker.divinity().effortless();
+            riders.add(new Rider("poderio", "Poderio Divino", greatest ? "3d10" : "2d8", attacker.divinity().damageType(), !greatest, true, false,
+                    null, 0));
+        }
         int rogue = character != null ? character.getSheet().levelIn(CharacterClass.LADINO, character.getLevel())
                 : attacker.getCharacterClass() == CharacterClass.LADINO ? attacker.getLevel() : 0;
         if (rogue > 0 && option.precise() && mode != RollMode.DISADVANTAGE && (mode == RollMode.ADVANTAGE || flanked)) {

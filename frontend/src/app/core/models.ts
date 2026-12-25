@@ -8,6 +8,8 @@ export interface Campaign {
   name: string;
   createdAt: string;
   updatedAt: string;
+  /** Regra da casa: Posto Divino. */
+  divineRules: boolean;
 }
 
 export interface SceneRequest {
@@ -57,6 +59,39 @@ export interface Defenses {
   onlyNonMagical: boolean;
   magicResistance: boolean;
   conditions: string[];
+  /** Aura dos deuses: metade de todo dano e nenhum de armas comuns. Só vem do backend. */
+  divine?: boolean;
+}
+
+/** Posto Divino escolhido pelo Mestre; null na ficha é um mortal. */
+export interface DivineSheet {
+  rank: number;
+  talents: string[];
+  damageType: string | null;
+}
+
+/** O que o posto dá, calculado pelo backend. */
+export interface DivineTraits {
+  rank: number;
+  title: string;
+  proficiency: number;
+  speedM: number;
+  regeneration: number;
+  actions: number;
+  auraDc: number | null;
+  auraRadiusM: number | null;
+  talentLimit: number;
+  abilityPoints: number;
+  /** null = sem limite. */
+  extraConcentrations: number | null;
+}
+
+export interface DivineTalent {
+  id: string;
+  name: string;
+  requirement: string | null;
+  text: string;
+  page: number;
 }
 
 export const NO_DEFENSES: Defenses = {
@@ -127,7 +162,8 @@ export interface Token extends BoardToken {
   speedM: number;
   movementUsedM: number;
   initiative: number | null;
-  abilities: { code: string; score: number; modifier: number; save: number }[];
+  /** base é o valor da ficha; score já tem o mínimo dos seres divinos. */
+  abilities: { code: string; score: number; modifier: number; save: number; base: number }[];
   notes: string | null;
   level: number;
   characterClass: string | null;
@@ -158,6 +194,9 @@ export interface Token extends BoardToken {
   currentDefenses: Defenses;
   exhaustion: number;
   effects: ActiveEffect[];
+  baseProficiencyBonus: number;
+  divine: DivineSheet | null;
+  divinity: DivineTraits | null;
 }
 
 export interface AbilityScores {
@@ -192,6 +231,7 @@ export interface TokenRequest {
   spells: string[];
   experiencePoints: number;
   defenses: Defenses;
+  divine: DivineSheet | null;
 }
 
 export interface Board {
@@ -321,6 +361,8 @@ export interface Monster {
   saves: Record<string, number>;
   attacks: Attack[];
   defenses: Defenses;
+  powers: Power[];
+  spells: string[];
   details: string;
   page: number;
 }
@@ -402,11 +444,12 @@ export interface Pool {
   id: string;
   label: string;
   max: number;
-  recovery: 'SHORT' | 'LONG';
+  /** TURN volta no começo do turno; RECHARGE, quando o d6 do Mestre permite. */
+  recovery: 'SHORT' | 'LONG' | 'TURN' | 'RECHARGE';
 }
 
 export type PowerCost = 'FREE' | 'ACTION' | 'BONUS' | 'REACTION';
-export type PowerAmount = 'NONE' | 'HEAL' | 'TEMPORARY' | 'DAMAGE' | 'BUDGET';
+export type PowerAmount = 'NONE' | 'HEAL' | 'TEMPORARY' | 'DAMAGE' | 'BUDGET' | 'FELL';
 
 export interface Power {
   id: string;

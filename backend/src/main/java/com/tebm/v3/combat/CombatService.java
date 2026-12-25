@@ -40,7 +40,7 @@ public class CombatService {
         if (order.isEmpty()) {
             throw new RuleViolationException("Informe a iniciativa de pelo menos um participante.");
         }
-        order.forEach(t -> t.setTurnUse(TurnUse.FRESH)); // reações gastas no combate anterior
+        order.forEach(t -> t.startTurnUse()); // reações gastas no combate anterior
         beginTurn(scene, order.getFirst(), 1, "O combate começou. Turno de " + order.getFirst().getName() + ".");
     }
 
@@ -76,7 +76,8 @@ public class CombatService {
     }
 
     private void beginTurn(Scene scene, Token token, int round, String message) {
-        chronicle.record(scene, round, message, List.of(token));
+        int regained = token.regeneration();
+        chronicle.record(scene, round, message + (regained > 0 ? " " + token.getName() + " regenerou " + regained + " PV." : ""), List.of(token));
         token.beginTurn();
         scene.setTurn(round, token.getId());
     }

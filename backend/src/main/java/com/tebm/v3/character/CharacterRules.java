@@ -2,6 +2,7 @@ package com.tebm.v3.character;
 
 import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.compendium.Weapon;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.homebrew.Arsenal;
 import com.tebm.v3.homebrew.CustomAttack;
 import com.tebm.v3.homebrew.CustomPower;
@@ -47,7 +48,18 @@ public final class CharacterRules {
         return w.id().equals("espada-curta") || (w.isSimple() && !w.ranged() && !w.heavy() && !w.twoHanded());
     }
 
-    public static int armorClass(CharacterSheet s) {
+    /** Pelo nível, mais o Posto Divino. */
+    public static int proficiency(CharacterSheet s, int level) {
+        return CharacterClass.proficiencyBonus(level) + (s.divine() == null ? 0 : s.divinity().proficiency());
+    }
+
+    public static int armorClass(CharacterSheet s, int level) {
+        int own = mortalArmorClass(s);
+        return s.divine() == null || s.armorClassOverride() != null ? own
+                : Math.max(own, s.divinity().armorClass(s.abilities(), proficiency(s, level)) + (s.shield() ? 2 : 0));
+    }
+
+    private static int mortalArmorClass(CharacterSheet s) {
         if (s.armorClassOverride() != null) {
             return s.armorClassOverride();
         }
@@ -79,7 +91,7 @@ public final class CharacterRules {
         if (s.armor().minStrength() > s.abilities().strength() && !dwarf) {
             speed -= 3;
         }
-        return Math.max(0, speed);
+        return Math.max(0, speed) + (s.divine() == null ? 0 : s.divinity().speedM());
     }
 
     public static int attacksPerAction(CharacterSheet s, int level) {
@@ -94,9 +106,10 @@ public final class CharacterRules {
     }
 
     public static int skillBonus(CharacterSheet s, int level, Skill skill) {
-        int proficiency = CharacterClass.proficiencyBonus(level);
+        int proficiency = proficiency(s, level);
         int times = s.expertise().contains(skill) ? 2 : s.skills().contains(skill) ? 1 : 0;
-        return s.abilities().modifier(skill.ability()) + times * proficiency;
+        int sense = s.divine() != null && (skill == Skill.PERCEPCAO || skill == Skill.INTUICAO) ? s.divinity().battleSense() : 0;
+        return s.abilities().modifier(skill.ability()) + times * proficiency + sense;
     }
 
     /** Magias preparadas por dia; null para quem não prepara. */
@@ -202,7 +215,7 @@ public final class CharacterRules {
                 slots[pactLevel - 1] += pactSlots;
             }
         }
-        return new CastingSheet(Arrays.stream(slots).boxed().toList(), spellAbility(s, level, null), pactLevel, pactSlots);
+        return new CastingSheet(Arrays.stream(slots).boxed().toList(), spellAbility(s, level, null), pactLevel, pactSlots, 0);
     }
 
     /** Ex.: 3d8 + 2d10. */
@@ -253,6 +266,11 @@ public final class CharacterRules {
         add(found, s.spells().stream().map(arsenal::findSpell).filter(x -> x != null).map(x -> spellRefusal(s, level, x)).toList());
         add(found, s.attacks().stream().map(arsenal::findAttack).filter(a -> a != null).map(a -> attackRefusal(s, level, a)).toList());
         add(found, s.powers().stream().map(arsenal::findPower).filter(p -> p != null).map(p -> powerRefusal(s, level, p)).toList());
+        if (s.divine() != null) {
+            List.of("FOR", "DES", "CON", "INT", "SAB", "CAR").stream().filter(a -> s.abilities().score(a) < Divinity.MIN_ABILITY)
+                    .findFirst().ifPresent(a -> found.add("Um ser divino tem pelo menos " + Divinity.MIN_ABILITY + " em cada habilidade; "
+                            + a + " está com " + s.abilities().score(a)));
+        }
         if (!s.skills().containsAll(s.expertise())) {
             found.add("Especialização exige proficiência na perícia");
         }

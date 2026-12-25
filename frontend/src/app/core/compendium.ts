@@ -12,6 +12,7 @@ export class Compendium {
   readonly weapons = once(this.api.weapons());
   readonly classes = once(this.api.classes());
   readonly sheetOptions = once(this.api.sheetOptions());
+  readonly divineTalents = once(this.api.divineTalents());
   readonly book = once(this.api.book());
 }
 
@@ -23,6 +24,11 @@ export const plain = (text: string): string => text.normalize('NFD').replace(/\p
 
 /** Para listas curtas em formulários. */
 export const ABILITY_CODES = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'] as const;
+
+/** Quando a reserva volta. */
+export const RECOVERY = {
+  SHORT: 'descanso curto', LONG: 'descanso longo', TURN: 'volta no próprio turno', RECHARGE: 'recarrega no d6',
+} as const;
 
 export const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);
 

@@ -25,6 +25,11 @@ public record AbilityScores(
         };
     }
 
+    public AbilityScores atLeast(int minimum) {
+        return new AbilityScores(Math.max(minimum, strength), Math.max(minimum, dexterity), Math.max(minimum, constitution),
+                Math.max(minimum, intelligence), Math.max(minimum, wisdom), Math.max(minimum, charisma));
+    }
+
     public int modifier(String code) {
         return modifier(score(code));
     }

@@ -7,6 +7,7 @@ import { Compendium, spellLevel } from '../../core/compendium';
 import { Forge } from '../../core/character.models';
 import { ICONS } from '../../core/icons';
 import { PickerComponent } from '../../core/picker.component';
+import { DivineFormComponent } from '../../core/divine-form.component';
 import { DefensesFormComponent } from '../../core/defenses-form.component';
 import { AbilityScores, Attack, NO_DEFENSES, SIZES, Token, TokenRequest } from '../../core/models';
 
@@ -18,7 +19,7 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
 /** Ficha editável: serve para criar um token e para ajustar um existente. */
 @Component({
   selector: 'tebm-token-form',
-  imports: [DefensesFormComponent, FormsModule, PickerComponent],
+  imports: [DefensesFormComponent, DivineFormComponent, FormsModule, PickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form #f="ngForm" (ngSubmit)="save.emit(value())">
@@ -88,6 +89,9 @@ const ABILITIES: { key: keyof AbilityScores; code: string }[] = [
         <button type="button" class="btn" (click)="addAttack()">Adicionar ataque</button>
       </details>
       <tebm-defenses-form [value]="d.defenses" (valueChange)="d.defenses = $event" />
+      @if (divineRules() || d.divine) {
+        <tebm-divine-form [value]="d.divine" [traits]="token()?.divinity ?? null" (valueChange)="d.divine = $event" />
+      }
       <fieldset>
         <legend class="muted">Brasão</legend>
         <div class="icons">
@@ -149,6 +153,8 @@ export class TokenFormComponent implements OnInit {
   readonly forge = input<Forge | null>(null);
   readonly token = input<Token | null>(null);
   readonly busy = input(false);
+  /** A campanha usa Deuses e Divindades. */
+  readonly divineRules = input(false);
   readonly save = output<TokenRequest>();
 
   readonly sizes = SIZES;
@@ -163,7 +169,7 @@ export class TokenFormComponent implements OnInit {
     maxHitPoints: 10, armorClass: 10, speedM: 9, initiative: null, notes: '',
     abilities: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
     level: 1, characterClass: null, proficiencyBonus: null, saveBonuses: {}, attacks: [], weapons: [], spells: [],
-    experiencePoints: 0, defenses: NO_DEFENSES,
+    experiencePoints: 0, defenses: NO_DEFENSES, divine: null,
   };
 
   ngOnInit(): void {
@@ -226,13 +232,13 @@ export class TokenFormComponent implements OnInit {
 }
 
 export function toRequest(t: Token): TokenRequest {
-  const score = (code: string) => t.abilities.find((a) => a.code === code)!.score;
+  const score = (code: string) => t.abilities.find((a) => a.code === code)!.base;
   return {
     name: t.name, subtitle: t.subtitle, kind: t.kind, size: t.size, icon: t.icon, imageAssetId: t.imageAssetId,
     hidden: t.hidden, maxHitPoints: t.baseMaxHitPoints, armorClass: t.armorClass, speedM: t.baseSpeedM,
     initiative: t.initiative, notes: t.notes, level: t.level, characterClass: t.characterClass,
-    proficiencyBonus: t.proficiencyBonus, saveBonuses: t.saveBonuses, attacks: t.attacks, weapons: t.weapons, spells: t.spells,
-    experiencePoints: t.experiencePoints, defenses: t.defenses,
+    proficiencyBonus: t.baseProficiencyBonus, saveBonuses: t.saveBonuses, attacks: t.attacks, weapons: t.weapons, spells: t.spells,
+    experiencePoints: t.experiencePoints, defenses: t.defenses, divine: t.divine,
     abilities: {
       strength: score('FOR'), dexterity: score('DES'), constitution: score('CON'),
       intelligence: score('INT'), wisdom: score('SAB'), charisma: score('CAR'),

@@ -2,6 +2,10 @@ package com.tebm.v3.character;
 
 import java.util.Objects;
 import java.util.Comparator;
+import com.tebm.v3.divine.DivineRules;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.DivineTraits;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.homebrew.CustomPower;
 import com.tebm.v3.character.CharacterDtos.SheetFeature;
 import com.tebm.v3.character.CharacterDtos.ClassChoice;
@@ -25,8 +29,20 @@ import com.tebm.v3.common.RuleViolationException;
 import com.tebm.v3.compendium.Compendium;
 import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.compendium.Weapon;
+import com.tebm.v3.divine.DivineRules;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.DivineTraits;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.homebrew.Arsenal;
+import com.tebm.v3.divine.DivineRules;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.DivineTraits;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.homebrew.CustomAttack;
+import com.tebm.v3.divine.DivineRules;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.DivineTraits;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.homebrew.HomebrewDtos.HomebrewResponse;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
@@ -64,10 +80,12 @@ public class CharacterService {
     private final TokenService tokenService;
     private final SceneRepository scenes;
     private final AssetService assets;
+    private final DivineRules divineRules;
 
     CharacterService(CharacterRepository characters, CampaignService campaigns, Arsenal arsenal, Attacks attacks, Powers powers,
                      Compendium compendium, TokenRepository tokens, TokenService tokenService, SceneRepository scenes,
-                     AssetService assets) {
+                     AssetService assets, DivineRules divineRules) {
+        this.divineRules = divineRules;
         this.characters = characters;
         this.campaigns = campaigns;
         this.arsenal = arsenal;
@@ -94,14 +112,14 @@ public class CharacterService {
     @Transactional
     public CharacterResponse create(UUID campaignId, CharacterRequest r) {
         campaigns.touch(campaignId);
-        validate(r.sheet(), r.level());
+        validate(campaignId, r.sheet(), r.level(), null);
         return response(characters.save(PlayerCharacter.create(campaignId, r.sheet(), r.level(), r.experience())));
     }
 
     @Transactional
     public CharacterResponse edit(UUID id, CharacterRequest r) {
         PlayerCharacter c = characters.require(id);
-        validate(r.sheet(), r.level());
+        validate(c.getCampaignId(), r.sheet(), r.level(), c.getSheet().divine());
         c.edit(r.sheet(), r.level(), r.experience());
         updateToken(c);
         return response(c);
@@ -126,9 +144,14 @@ public class CharacterService {
         for (ClassLevel c : classes) {
             hitPoints += c.level() * Math.max(1, c.characterClass().hitDie() / 2 + 1 + constitution + extraHitPoints(s, c.characterClass()));
         }
+        if (s.divine() != null) { // dados cheios, talento Robusto e a Constituição vezes o posto
+            hitPoints = (classes.isEmpty() ? 8 * level : classes.stream().mapToInt(c -> c.level() * c.characterClass().hitDie()).sum())
+                    + level * (constitution + 2) + s.divinity().hitPoints(s.abilities());
+        }
         return new SheetCheck(derived(PlayerCharacter.create(campaignId, s, level, r.experience())),
                 Math.max(1, hitPoints),
-                CharacterRules.violations(s, level, arsenal),
+                // Desligar a regra não pode travar a ficha de quem já é divino; o que for novo é recusado ao salvar.
+                violations(campaignId, s, level, campaigns.get(campaignId).divineRules() ? null : s.divine()),
                 refusals(Stream.concat(compendium.weapons().stream(), forge.weapons().stream()), Weapon::id,
                         w -> CharacterRules.weaponRefusal(s, w)),
                 refusals(Stream.concat(compendium.spells().stream(), forge.spells().stream()), Spell::id,
@@ -148,9 +171,14 @@ public class CharacterService {
         return found;
     }
 
-    private void validate(CharacterSheet sheet, int level) {
+    private List<String> violations(UUID campaignId, CharacterSheet s, int level, DivineSheet current) {
+        return Stream.concat(CharacterRules.violations(s, level, arsenal).stream(), divineRules.violations(campaignId, s.divine(), current,
+                s.abilities(), t -> t.requiredClass() == null ? 0 : s.levelIn(t.requiredClass(), level)).stream()).toList();
+    }
+
+    private void validate(UUID campaignId, CharacterSheet sheet, int level, DivineSheet current) {
         assets.requireExists(sheet.imageAssetId());
-        List<String> violations = CharacterRules.violations(sheet, level, arsenal);
+        List<String> violations = violations(campaignId, sheet, level, current);
         if (!violations.isEmpty()) {
             throw new RuleViolationException(String.join(". ", violations) + ".");
         }
@@ -297,12 +325,13 @@ public class CharacterService {
     /** A parte da ficha que o mapa precisa. */
     private static TokenRequest tokenSheet(PlayerCharacter c, boolean hidden, Integer initiative) {
         CharacterSheet s = c.getSheet();
+        int level = c.getLevel();
         String subtitle = String.join(", ", Stream.of(s.race() == Race.OUTRA ? null : s.race().label(),
                         CharacterRules.classLabel(s, c.getLevel()))
                 .filter(x -> x != null).toList());
         return new TokenRequest(s.name(), subtitle, TokenKind.PLAYER, s.size(), s.icon(), s.imageAssetId(), hidden,
-                s.maxHitPoints(), CharacterRules.armorClass(s), CharacterRules.speedM(s, c.getLevel()), initiative, s.abilities(),
-                s.notes(), c.getLevel(), s.characterClass(), null, Map.of(), List.of(), s.weapons(), s.spells(), 0, s.defenses());
+                s.maxHitPoints(), CharacterRules.armorClass(s, level), CharacterRules.speedM(s, level), initiative, s.abilities(),
+                s.notes(), c.getLevel(), s.characterClass(), null, Map.of(), List.of(), s.weapons(), s.spells(), 0, s.defenses(), s.divine());
     }
 
     private static List<SlotResponse> slots(CharacterSheet s, int level) {
@@ -327,18 +356,22 @@ public class CharacterService {
         CharacterSheet s = c.getSheet();
         int level = c.getLevel();
         CharacterClass type = s.characterClass();
-        int proficiency = CharacterClass.proficiencyBonus(level);
+        int proficiency = CharacterRules.proficiency(s, level);
+        Divinity divinity = s.divinity();
+        int divineSave = divinity == null ? 0 : divinity.saveBonus();
         String casting = CharacterRules.spellAbility(s, level, null);
-        Integer spellBonus = casting == null ? null : Integer.valueOf(s.abilities().modifier(casting) + proficiency);
-        return new Derived(CharacterRules.armorClass(s), CharacterRules.speedM(s, level), proficiency,
-                s.abilities().modifier("DES"), 10 + CharacterRules.skillBonus(s, level, Skill.PERCEPCAO),
+        Integer spellBonus = casting == null ? null : Integer.valueOf(s.abilities().modifier(casting) + proficiency
+                + (divinity == null ? 0 : divinity.half()));
+        return new Derived(CharacterRules.armorClass(s, level), CharacterRules.speedM(s, level), proficiency,
+                s.abilities().modifier("DES") + (divinity == null ? 0 : divinity.battleSense()), 10 + CharacterRules.skillBonus(s, level, Skill.PERCEPCAO),
                 CharacterRules.attacksPerAction(s, level), CharacterRules.hitDice(s, level), CharacterRules.kiMax(s, level),
                 ABILITIES.stream().map(a -> new SaveResponse(a, s.abilities().score(a), s.abilities().modifier(a),
-                        s.abilities().modifier(a) + (type != null && type.saves().contains(a) ? proficiency : 0))).toList(),
+                        s.abilities().modifier(a) + (type != null && type.saves().contains(a) ? proficiency : divineSave))).toList(),
                 Arrays.stream(Skill.values()).map(k -> new SkillResponse(k, k.label(), k.ability(),
                         CharacterRules.skillBonus(s, level, k))).toList(),
                 attacks.of(c), casting, spellBonus == null ? null : Integer.valueOf(8 + spellBonus), spellBonus, slots(s, level),
-                CharacterRules.preparedLimit(s, level), s.classes(level), powers.of(c));
+                CharacterRules.preparedLimit(s, level), s.classes(level), powers.of(c),
+                DivineTraits.of(divinity, s.abilities(), proficiency));
     }
 
     @Transactional(readOnly = true)

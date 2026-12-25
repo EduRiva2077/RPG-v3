@@ -11,24 +11,26 @@ import com.tebm.v3.token.Attack;
 import com.tebm.v3.token.CreatureSize;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Só devolve blocos completos; o que a extração em colunas embaralhou fica para o Mestre digitar. */
 final class MonsterParser {
 
     private static final Pattern TYPE = Pattern.compile(
-            "^\\p{Lu}[\\p{L}-]+(?: \\p{L}+)* (Miúd|Pequen|Médi|Grande|Enorme|Imens)[oa]?s?\\b[^.:]*,[^.:]*$");
-    private static final Pattern NAME = Pattern.compile("^\\p{Lu}[\\p{Lu} ,'’()–-]{2,60}$");
-    private static final String SECTIONS = "A[ÇC][ÕO]ES.*|REA[ÇC].*|TAMANHO|TIPO|A[ÇC][ÕO]ES LEND.*|FOR|DES|CON|INT|SAB|CAR";
+            "^\\p{Lu}[\\p{L}-]+(?: \\p{L}+)* ((?i:Miúd|Pequen|Médi|Grande|Enorme|Imens))[oa]?s?\\b[^.:]*,[^.:]*$");
+    private static final Pattern NAME = Pattern.compile("^\\p{Lu}[\\p{Lu} ,'’()/–-]{2,60}$");
+    private static final String SECTIONS = "A[ÇC][ÕO]ES.*|REA[ÇC].*|TAMANHO|TIPO|A[ÇC][ÕO]ES LEND.*|FOR|DES|CO[NM]|INT|SAB|CAR";
     private static final Pattern AC = Pattern.compile("Classe de Armadura:? (\\d+)");
     private static final Pattern HP = Pattern.compile("Pontos de Vida:? (\\d+)");
     private static final Pattern SPEED = Pattern.compile("Deslocamento:? ([\\d,]+) ?m");
-    private static final Pattern SCORE = Pattern.compile("(\\d{1,2}) ?\\([+–−-] ?\\d+\\)");
+    private static final Pattern SCORE = Pattern.compile("(\\d{1,2}) ?\\([+–−-]? ?\\d*\\)");
     private static final Pattern CHALLENGE = Pattern.compile("Nível de Desafio:? ([\\d/]+)(?: \\(([\\d.]+) XP\\))?");
     private static final Pattern SAVES = Pattern.compile("Testes de Resistência:? ((?:\\p{L}{3} ?\\+\\d+,? ?)+)");
     private static final Pattern ATTACK = Pattern.compile(
@@ -46,42 +48,63 @@ final class MonsterParser {
     private MonsterParser() {
     }
 
-    static List<Monster> parse(SourceText source) {
-        record Start(String name, int nameLine, int line) {
-        }
-        List<Start> starts = new ArrayList<>();
+    /** Onde o bloco começa, a linha da CA e onde ele acaba. */
+    private record Block(String name, int from, int armor, int to) {
+    }
+
+    /**
+     * Todo bloco tem uma linha "Classe de Armadura N". O nome é o título mais próximo acima dela e o bloco vai até o
+     * próximo título que não seja uma seção: a extração em colunas às vezes põe as ações antes dos atributos.
+     */
+    static List<Monster> parse(SourceText source, List<Spell> spells) {
+        Map<String, String> spellIds = new HashMap<>();
+        spells.forEach(s -> spellIds.putIfAbsent(SourceText.slug(s.name()), s.id()));
+        List<Block> blocks = new ArrayList<>();
         for (int i = 1; i < source.lines().size(); i++) {
-            if (source.text(i).length() < 110 && TYPE.matcher(source.text(i)).matches()) {
-                for (int back = 1; back <= 3; back++) {
-                    String t = source.text(i - back);
-                    if (t.matches(SECTIONS)) {
-                        continue;
-                    }
-                    if (NAME.matcher(t).matches()) {
-                        starts.add(new Start(SourceText.titleCase(t), i - back, i));
-                    }
-                    break;
-                }
+            if (!AC.matcher(source.text(i)).lookingAt()) {
+                continue;
+            }
+            int title = i - 1;
+            while (title > 0 && i - title < 170 && !isTitle(source.text(title))) {
+                title--;
+            }
+            int end = i + 1;
+            while (end < source.lines().size() && end - i < 170 && !isTitle(source.text(end))) {
+                end++;
+            }
+            if (isTitle(source.text(title))) {
+                blocks.add(new Block(SourceText.titleCase(source.text(title)), title + 1, i, end));
             }
         }
         Map<String, Monster> monsters = new LinkedHashMap<>();
-        for (int s = 0; s < starts.size(); s++) {
-            int from = starts.get(s).line();
-            int to = Math.min(s + 1 < starts.size() ? starts.get(s + 1).nameLine() : source.lines().size(), from + 170);
-            monster(starts.get(s).name(), source.lines().subList(from, to)).ifPresent(m -> monsters.putIfAbsent(m.id(), m));
+        for (Block b : blocks) {
+            monster(source, b, spellIds).ifPresent(m -> monsters.putIfAbsent(m.id(), m));
         }
         return monsters.values().stream().sorted((a, b) -> SourceText.plain(a.name()).compareTo(SourceText.plain(b.name())))
                 .toList();
     }
 
-    private static Optional<Monster> monster(String name, List<Line> block) {
-        String type = block.getFirst().text();
+    private static boolean isTitle(String line) {
+        return NAME.matcher(line).matches() && !line.matches(SECTIONS);
+    }
+
+    private static Optional<Monster> monster(SourceText source, Block b, Map<String, String> spellIds) {
+        String name = b.name();
+        List<Line> block = new ArrayList<>(source.lines().subList(b.armor(), b.to()));
+        List<Line> before = source.lines().subList(b.from(), b.armor());
+        String type = Stream.concat(before.reversed().stream(), block.stream()).map(Line::text)
+                .filter(t -> t.length() < 110 && TYPE.matcher(t).matches()).findFirst().orElse(null);
+        if (type == null) {
+            return Optional.empty();
+        }
+        block.addAll(before.stream().filter(l -> !l.text().equals(type)).toList());
+        block.removeIf(l -> l.text().equals(type));
         String text = SourceText.flat(block);
         Matcher ac = AC.matcher(text);
         if (!ac.find()) {
             return Optional.empty();
         }
-        String stats = text.substring(ac.start());
+        String stats = text;
         Matcher hp = HP.matcher(stats);
         Matcher speed = SPEED.matcher(stats);
         Matcher score = SCORE.matcher(stats);
@@ -111,18 +134,19 @@ final class MonsterParser {
         size.matches();
         int cut = stats.indexOf("Deslocamento");
         int scoresAt = stats.indexOf(" FOR", cut);
-        String details = SourceText.paragraphs(block.subList(1, block.size()));
+        String details = SourceText.paragraphs(block);
         return Optional.of(new Monster(SourceText.slug(name), name, type, size(size.group(1)),
                 Integer.parseInt(ac.group(1)), Integer.parseInt(hp.group(1)), SourceText.metres(speed.group(1)),
                 scoresAt > cut ? stats.substring(cut + 12, scoresAt).strip() : speed.group(1) + " m",
                 new AbilityScores(scores[0], scores[1], scores[2], scores[3], scores[4], scores[5]),
                 challenge, experience, proficiency(challenge), saves, attacks(text), defenses(stats, text),
+                MonsterPowers.of(block), MonsterPowers.spells(text, spellIds), MonsterPowers.casting(text),
                 details.length() > 3900 ? details.substring(0, 3900) + "…" : details, block.getFirst().page()));
     }
 
     /** "Resistência a Dano fogo; cortante de armas não-mágicas": a ressalva só alcança os tipos físicos. */
     private static Defenses defenses(String stats, String text) {
-        String block = stats.substring(0, Math.min(stats.length(), 1400));
+        String block = stats;
         Set<String> conditions = new HashSet<>();
         Matcher immune = CONDITION_IMMUNITY.matcher(block);
         if (immune.find()) {
@@ -143,7 +167,7 @@ final class MonsterParser {
     }
 
     private static String damage(String block, String kind) {
-        Matcher m = Pattern.compile("(?i)" + kind + " (?:a|à) (?:Danos?|" + String.join("|", Defenses.TYPES) + ")\\b:?(.{0,200}?)"
+        Matcher m = Pattern.compile(kind + "(?i) (?:a|à) (?:Danos?|" + String.join("|", Defenses.TYPES) + ")\\b:?(.{0,200}?)"
                 + "(?=(?:Resistências?|Imunidades?|Vulnerabilidades?) (?:a|à)|Sentidos|Idiomas|Nível de Desafio|$)").matcher(block);
         return m.find() ? m.group() : "";
     }
@@ -211,7 +235,7 @@ final class MonsterParser {
     }
 
     private static CreatureSize size(String stem) {
-        return switch (stem) {
+        return switch (Character.toUpperCase(stem.charAt(0)) + stem.substring(1).toLowerCase()) {
             case "Miúd" -> CreatureSize.TINY;
             case "Pequen" -> CreatureSize.SMALL;
             case "Grande" -> CreatureSize.LARGE;

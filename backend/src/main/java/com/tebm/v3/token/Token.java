@@ -1,6 +1,8 @@
 package com.tebm.v3.token;
 
 import com.tebm.v3.power.Pool;
+import com.tebm.v3.divine.DivineSheet;
+import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.token.TokenDtos.TokenRequest;
 import jakarta.persistence.Column;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Entity
 @Table(name = "tokens")
@@ -187,6 +190,14 @@ public class Token {
     @Column(columnDefinition = "text")
     private CastingSheet casting;
 
+    /** Id do Manual dos Monstros, de onde vêm os poderes; null para personagens e criaturas do Mestre. */
+    @Column(name = "creature_id", length = 80)
+    private String creatureId;
+
+    @Convert(converter = TokenColumns.Divine.class)
+    @Column(columnDefinition = "text")
+    private DivineSheet divine;
+
     protected Token() {
     }
 
@@ -195,15 +206,23 @@ public class Token {
         token.id = UUID.randomUUID();
         token.sceneId = sceneId;
         token.createdAt = Instant.now();
-        token.hitPoints = request.maxHitPoints();
         token.edit(request);
+        token.hitPoints = token.getMaxHitPoints();
         return token;
+    }
+
+    /** Criatura do bestiário: poderes e conjuração continuam vindo do livro. */
+    Token from(String creatureId, CastingSheet casting) {
+        this.creatureId = creatureId;
+        this.casting = casting;
+        return this;
     }
 
     /** Coloca em cena um personagem com ficha; vitals é como ele saiu do último mapa (null = descansado). */
     public static Token of(UUID sceneId, UUID characterId, TokenRequest sheet, CastingSheet casting, TokenState vitals) {
         Token token = create(sceneId, sheet);
         token.characterId = characterId;
+        token.hitPoints = token.getMaxHitPoints(); // os PV divinos já estão na ficha
         token.casting = casting;
         if (vitals != null) {
             token.restore(vitals);
@@ -228,6 +247,7 @@ public class Token {
 
     /** Ficha preenchida pelo Mestre; não mexe em posição, turno nem condições. */
     void edit(TokenRequest r) {
+        boolean ascended = !Objects.equals(divine, r.divine()) && hitPoints == getMaxHitPoints();
         name = r.name().trim();
         subtitle = r.subtitle();
         kind = r.kind();
@@ -235,13 +255,14 @@ public class Token {
         icon = r.icon();
         imageAssetId = r.imageAssetId();
         hidden = r.hidden();
-        maxHitPoints = r.maxHitPoints();
-        hitPoints = Math.min(hitPoints, getMaxHitPoints());
         armorClass = r.armorClass();
         speedM = r.speedM();
         initiative = r.initiative();
         abilities = r.abilities();
         notes = r.notes();
+        divine = r.divine();
+        maxHitPoints = r.maxHitPoints();
+        hitPoints = ascended ? getMaxHitPoints() : Math.min(hitPoints, getMaxHitPoints());
         level = r.level();
         characterClass = r.characterClass();
         proficiencyBonus = level > 0 || r.proficiencyBonus() == null
@@ -280,6 +301,8 @@ public class Token {
         copy.spells = spells;
         copy.defenses = defenses;
         copy.casting = casting;
+        copy.creatureId = creatureId;
+        copy.divine = divine;
         copy.restore(state());
         copy.resetTurn();
         return copy;
@@ -316,13 +339,42 @@ public class Token {
     public void beginTurn() {
         resetTurn();
         effects = effects.stream().map(ActiveEffect::tick).filter(Objects::nonNull).toList();
+        heal(regeneration());
+    }
+
+    /** PV que um ser divino recupera ao começar o turno; 0 para os outros e para quem caiu. */
+    public int regeneration() {
+        return divine == null || hitPoints == 0 ? 0
+                : Math.min(getMaxHitPoints() - hitPoints, divinity().regeneration(getAbilities()));
+    }
+
+    /** null para mortais. */
+    public Divinity divinity() {
+        return Divinity.of(divine);
+    }
+
+    /** O sistema soma PV, CA e deslocamento divinos só às criaturas: a ficha do personagem já traz os dela. */
+    private boolean divineCreature() {
+        return divine != null && characterId == null;
+    }
+
+    /** O d20 que vale: divindades maiores nunca tiram menos de 10. */
+    public int natural(int d20) {
+        return divine != null && divinity().effortless() ? Math.max(10, d20) : d20;
     }
 
     private void resetTurn() {
         movementUsedM = 0;
         extraMovementM = 0;
         stance = null;
+        startTurnUse();
+    }
+
+    /** Economia do turno e reservas que voltam nele, como as ações lendárias. */
+    public void startTurnUse() {
         turnUse = TurnUse.FRESH;
+        resourcesUsed = resourcesUsed.entrySet().stream().filter(e -> !Pool.returnsEachTurn(e.getKey()))
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     /** Disparada: soma o deslocamento mais uma vez neste turno. */
@@ -336,12 +388,13 @@ public class Token {
 
     /** Deslocamento com efeitos e exaustão: metade no 2º nível, zero no 5º. */
     public double currentSpeedM() {
-        double speed = Math.max(0, speedM + effects.stream().mapToDouble(ActiveEffect::speedBonusM).sum());
+        double speed = Math.max(0, speedM + (divineCreature() ? divinity().speedM() : 0) + effects.stream().mapToDouble(ActiveEffect::speedBonusM).sum());
         return exhaustion >= 5 ? 0 : exhaustion >= 2 ? speed / 2 : speed;
     }
 
     public int currentArmorClass() {
-        return armorClass + effects.stream().mapToInt(ActiveEffect::armorBonus).sum();
+        int own = divineCreature() ? Math.max(armorClass, divinity().armorClass(getAbilities(), getProficiencyBonus())) : armorClass;
+        return own + effects.stream().mapToInt(ActiveEffect::armorBonus).sum();
     }
 
     /** O 4º nível de exaustão corta os PV máximos pela metade; o 6º mata. */
@@ -375,7 +428,7 @@ public class Token {
 
     /** Defesas próprias mais as dos efeitos ativos. */
     public Defenses currentDefenses() {
-        Defenses all = defenses;
+        Defenses all = divine == null ? defenses : divinity().defenses(defenses);
         for (ActiveEffect e : effects) {
             all = e.resist().isEmpty() ? all : all.withResistance(e.resist());
         }
@@ -409,7 +462,7 @@ public class Token {
         }
         if (hitPoints == 0) {
             deathSuccesses = 0;
-            deathFailures = amount >= maxHitPoints ? 3 : Math.min(3, deathFailures + (critical ? 2 : 1));
+            deathFailures = amount >= wholeHitPoints() ? 3 : Math.min(3, deathFailures + (critical ? 2 : 1));
             return;
         }
         int absorbed = Math.min(temporaryHitPoints, amount);
@@ -419,7 +472,7 @@ public class Token {
         if (hitPoints == 0) {
             stopConcentrating();
             deathSuccesses = 0;
-            deathFailures = excess >= maxHitPoints ? 3 : 0;
+            deathFailures = excess >= wholeHitPoints() ? 3 : 0;
         } else if (concentration != null) {
             concentrationDc = Math.max(concentrationDc == null ? 0 : concentrationDc, Math.max(10, amount / 2));
         }
@@ -442,7 +495,8 @@ public class Token {
     }
 
     /** Teste de resistência contra a morte com o valor natural do d20. */
-    public void deathSave(int d20) {
+    public void deathSave(int roll) {
+        int d20 = natural(roll);
         if (d20 == 20) {
             heal(1);
         } else if (d20 >= 10) {
@@ -490,7 +544,7 @@ public class Token {
             return;
         }
         exhaustion = Math.max(0, exhaustion - 1);
-        heal(maxHitPoints);
+        heal(getMaxHitPoints());
         resourcesUsed = Map.of();
         effects = List.of();
         slotsUsed = List.of();
@@ -541,10 +595,10 @@ public class Token {
         int effect = effects.stream().mapToInt(ActiveEffect::saveBonus).sum();
         Integer ready = saveBonuses.get(ability);
         if (ready != null) {
-            return ready + effect;
+            return ready + (divine == null ? 0 : divinity().proficiency()) + effect;
         }
         boolean proficient = characterClass != null && characterClass.saves().contains(ability);
-        return abilities.modifier(ability) + (proficient ? proficiencyBonus : 0) + effect;
+        return getAbilities().modifier(ability) + (proficient ? getProficiencyBonus() : divine == null ? 0 : divinity().saveBonus()) + effect;
     }
 
     /** Habilidade de conjuração: a da classe ou, para criaturas, a mental mais alta. */
@@ -554,6 +608,9 @@ public class Token {
         }
         if (characterClass != null && characterClass.spellAbility() != null) {
             return characterClass.spellAbility();
+        }
+        if (divine != null) {
+            return "CAR";
         }
         String best = "INT";
         for (String code : List.of("SAB", "CAR")) {
@@ -569,7 +626,7 @@ public class Token {
     }
 
     public int spellAttackBonus(String ability) {
-        return abilities.modifier(ability) + proficiencyBonus;
+        return getAbilities().modifier(ability) + getProficiencyBonus() + (divine == null ? 0 : divinity().half());
     }
 
     public int spellSaveDc() {
@@ -671,10 +728,14 @@ public class Token {
     }
 
     public int getMaxHitPoints() {
-        return exhaustion >= 4 ? Math.max(1, maxHitPoints / 2) : maxHitPoints;
+        return exhaustion >= 4 ? Math.max(1, wholeHitPoints() / 2) : wholeHitPoints();
     }
 
-    /** O valor da ficha, sem exaustão. */
+    private int wholeHitPoints() {
+        return maxHitPoints + (divineCreature() ? divinity().hitPoints(getAbilities()) : 0);
+    }
+
+    /** O valor da ficha, sem exaustão nem Posto Divino. */
     public int getSheetHitPoints() {
         return maxHitPoints;
     }
@@ -711,8 +772,30 @@ public class Token {
         return conditions;
     }
 
+    /** Seres divinos têm no mínimo 17 em tudo. */
     public AbilityScores getAbilities() {
+        return divine == null ? abilities : abilities.atLeast(Divinity.MIN_ABILITY);
+    }
+
+    public AbilityScores getSheetAbilities() {
         return abilities;
+    }
+
+    public DivineSheet getDivine() {
+        return divine;
+    }
+
+    public String getCreatureId() {
+        return creatureId;
+    }
+
+    public CastingSheet getCasting() {
+        return casting;
+    }
+
+    /** Conjuração inata: a criatura não tem espaços a gastar. */
+    public boolean castsInnately() {
+        return casting != null && casting.slots().stream().allMatch(n -> n == 0) && characterId == null;
     }
 
     public String getNotes() {
@@ -728,6 +811,10 @@ public class Token {
     }
 
     public int getProficiencyBonus() {
+        return proficiencyBonus + (divine == null ? 0 : divinity().proficiency());
+    }
+
+    public int getSheetProficiency() {
         return proficiencyBonus;
     }
 

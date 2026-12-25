@@ -27,6 +27,7 @@ import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.cue.Cue;
 import com.tebm.v3.cue.Cues;
 import com.tebm.v3.homebrew.Arsenal;
+import com.tebm.v3.power.Power;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
 import com.tebm.v3.token.Attack;
@@ -81,7 +82,7 @@ public class ActionService {
                 token.getTurnUse().action() != null, token.getTurnUse().attacksLeft(), budget.attacksPerAction(),
                 token.getTurnUse().bonusUsed(), token.getTurnUse().reactionUsed(), budget.kiMax() - token.getKiUsed(),
                 budget.kiMax()),
-                powers.of(attacks.characterOf(token)).stream().map(p -> new PowerOption(p,
+                powers.of(token, attacks.characterOf(token)).stream().map(p -> new PowerOption(p,
                         p.pool() == null ? 0 : token.resourceUsed(p.pool().id()), PowerService.refusal(token, p, p.cost(), budget))).toList());
     }
 
@@ -137,7 +138,7 @@ public class ActionService {
             throw new RuleViolationException(preview.mode() == RollMode.NORMAL
                     ? "Informe um d20." : "Com vantagem ou desvantagem, informe os dois d20.");
         }
-        AttackRoll roll = AttackRules.roll(preview, target, r.d20());
+        AttackRoll roll = AttackRules.roll(preview, attacker, target, r.d20());
         String text = attacker.getName() + " atacou " + target.getName() + " com " + option.attack().name()
                 + " (" + roll.total() + "): ";
         if (!roll.hit()) {
@@ -154,8 +155,12 @@ public class ActionService {
                         AttackRules.flanked(scene, attacker, target, all), roll.critical()).stream()
                 .filter(x -> !(x.once() && ownTurn && attacker.getTurnUse().once().contains(x.id()))).toList();
         List<DamagePart> parts = parts(preview, roll, option, riders, target.currentDefenses(), r.forceFactor());
+        if (effortless(attacker)) {
+            parts = parts.stream().map(p -> new DamagePart(p.id(), p.label(), null, p.bonus() + Power.maximum(p.dice()), p.type(), p.factor(),
+                    p.optional(), p.selected())).toList();
+        }
         roll = roll.with(parts);
-        if (r.damageDice() == null && parts.stream().anyMatch(p -> p.dice() != null)) {
+        if (r.damageDice() == null && parts.stream().anyMatch(p -> p.dice() != null || p.optional())) {
             return new AttackResponse(preview, roll, null, null);
         }
         requireSlot(attacker, spell, r.slotLevel(), r.spendSlot());
@@ -256,8 +261,9 @@ public class ActionService {
         }
         requireSlot(caster, spell, r.slotLevel(), r.spendSlot());
         TurnBudget budget = budget(scene, caster);
-        boolean applies = preview.dice() != null && r.dice() != null;
-        int rolled = applies ? r.dice() + preview.diceBonus() : 0;
+        // Divindades maiores não rolam dano: a prévia vem sem dados e com o máximo no bônus.
+        boolean applies = preview.dice() != null ? r.dice() != null : effortless(caster) && !spell.healing() && spell.dice() != null;
+        int rolled = !applies ? 0 : preview.diceBonus() + (preview.dice() == null ? 0 : r.dice());
         Map<UUID, Integer> saves = r.saves() == null ? Map.of() : r.saves();
 
         StringBuilder text = new StringBuilder(caster.getName() + " conjurou " + spell.name() + ".");
@@ -272,7 +278,7 @@ public class ActionService {
                 if (d20 == null && !t.autoFail()) {
                     throw new RuleViolationException("Informe a resistência de " + t.name() + ".");
                 }
-                saved = !t.autoFail() && d20 + t.saveBonus() >= preview.saveDc();
+                saved = !t.autoFail() && target.natural(d20) + t.saveBonus() >= preview.saveDc();
                 text.append(' ').append(t.name()).append(saved ? " resistiu." : " falhou na resistência.");
             }
             if (!touched.contains(target)) {
@@ -348,7 +354,7 @@ public class ActionService {
                     throw new RuleViolationException("Não dá para descansar no meio do combate.");
                 }
                 chronicle.record(scene, token.getName() + " fez um descanso curto.", token);
-                token.shortRest(powers.shortRestPools(attacks.characterOf(token)));
+                token.shortRest(powers.shortRestPools(token, attacks.characterOf(token)));
             }
             // Surto de Ação, Velocidade e o que mais o Mestre autorizar
             case EXTRA_ACTION -> {
@@ -403,7 +409,7 @@ public class ActionService {
         if (token.getConcentrationDc() == null) {
             throw new RuleViolationException("Não há teste de concentração pendente.");
         }
-        int total = d20 + token.saveBonus("CON");
+        int total = token.natural(d20) + token.saveBonus("CON");
         boolean kept = total >= token.getConcentrationDc();
         chronicle.record(scene, token.getName() + (kept ? " manteve" : " perdeu") + " a concentração em "
                 + token.getConcentration() + " (" + total + " contra CD " + token.getConcentrationDc() + ").", token);
@@ -429,6 +435,10 @@ public class ActionService {
         Token token = tokens.require(sceneId, tokenId);
         chronicle.record(scenes.require(sceneId), token.getName() + " ajustou espaços de magia.", token);
         token.setSlotsUsed(level, used);
+    }
+
+    private static boolean effortless(Token token) {
+        return token.divinity() != null && token.divinity().effortless();
     }
 
     private SpellPreview spellPreview(Scene scene, Token caster, SpellRequest r) {
@@ -457,11 +467,16 @@ public class ActionService {
             reason = "Fora de alcance: " + AttackRules.metres(Math.round(distance * 10) / 10.0) + " m de "
                     + AttackRules.metres(spell.rangeM()) + " m";
         }
+        String dice = dice(spell, caster, r.slotLevel());
+        if (dice != null && !spell.healing() && caster.divinity() != null && caster.divinity().has("poderio-divino")) {
+            dice += " + " + (effortless(caster) ? "3d10" : "2d8");
+        }
+        boolean maximum = effortless(caster) && !spell.healing();
         String ends = spell.concentration() && caster.getConcentration() != null ? caster.getConcentration() : null;
         return new SpellPreview(spell.name(), Math.round(distance * 10) / 10.0, reason == null, reason, area,
                 targets.stream().map(t -> spellTarget(spell, t)).toList(), spell.saveAbility(), 8 + caster.spellAttackBonus(ability),
-                spell.halfOnSave(), dice(spell, caster, r.slotLevel()),
-                spell.flatBonus() + (spell.addsAbilityModifier() ? caster.getAbilities().modifier(ability) : 0),
+                spell.halfOnSave(), maximum ? null : dice,
+                spell.flatBonus() + (maximum ? Power.maximum(dice) : 0) + (spell.addsAbilityModifier() ? caster.getAbilities().modifier(ability) : 0),
                 spell.damageType(), spell.healing(), ends);
     }
 
@@ -492,7 +507,7 @@ public class ActionService {
         if (spell.dice() == null || spell.scalingDice() == null) {
             return spell.dice();
         }
-        int level = caster.getLevel();
+        int level = Math.max(caster.getLevel(), caster.getCasting() == null ? 0 : caster.getCasting().level());
         int steps = spell.level() == 0
                 ? (level >= 5 ? 1 : 0) + (level >= 11 ? 1 : 0) + (level >= 17 ? 1 : 0)
                 : Math.max(0, (slotLevel == null ? spell.level() : slotLevel) - spell.level());
@@ -525,7 +540,7 @@ public class ActionService {
     }
 
     private static void requireSlot(Token caster, Spell spell, Integer slotLevel, boolean spend) {
-        if (spell == null || spell.level() == 0 || !spend) {
+        if (spell == null || spell.level() == 0 || !spend || caster.castsInnately()) {
             return;
         }
         int level = slotLevel == null ? spell.level() : slotLevel;
@@ -541,7 +556,7 @@ public class ActionService {
         if (spell == null) {
             return;
         }
-        if (spell.level() > 0 && spend) {
+        if (spell.level() > 0 && spend && !caster.castsInnately()) {
             int level = slotLevel == null ? spell.level() : slotLevel;
             caster.setSlotsUsed(level, caster.slotsUsed(level) + 1);
         }

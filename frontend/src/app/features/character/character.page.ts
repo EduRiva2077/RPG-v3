@@ -7,8 +7,9 @@ import { Router, RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, forkJoin, of, switchMap } from 'rxjs';
 import { Api, assetUrl, errorMessage } from '../../core/api';
 import { Character, CharacterRequest, CharacterSheet, Feature, Forge, SheetCheck } from '../../core/character.models';
-import { Compendium, damageText, signed, spellLevel } from '../../core/compendium';
+import { Compendium, RECOVERY, damageText, signed, spellLevel } from '../../core/compendium';
 import { ICONS } from '../../core/icons';
+import { DivineFormComponent } from '../../core/divine-form.component';
 import { DefensesFormComponent } from '../../core/defenses-form.component';
 import { AbilityScores, NO_DEFENSES, SIZES } from '../../core/models';
 import { Option, PickerComponent } from '../../core/picker.component';
@@ -34,7 +35,7 @@ const EMPTY: CharacterSheet = {
   maxHitPoints: 10, speedM: 9, armor: 'NENHUMA', shield: false, armorClassBonus: 0, armorClassOverride: null, fightingStyle: null,
   attacksPerAction: null, weapons: [], spells: [], attacks: [], skills: [], expertise: [], extraProficiencies: [],
   extraWeapons: [], anySpell: false, story: {}, notes: null,
-  otherClasses: [], powers: [], defenses: NO_DEFENSES,
+  otherClasses: [], powers: [], defenses: NO_DEFENSES, divine: null,
 };
 
 type PickField = 'weapons' | 'spells' | 'attacks' | 'extraWeapons' | 'powers';
@@ -42,7 +43,7 @@ type PickField = 'weapons' | 'spells' | 'attacks' | 'extraWeapons' | 'powers';
 /** Ficha completa de um personagem. Tudo que é calculado vem do backend a cada mudança. */
 @Component({
   selector: 'tebm-character-page',
-  imports: [DefensesFormComponent, FormsModule, LevelUpComponent, PickerComponent, RouterLink],
+  imports: [DefensesFormComponent, DivineFormComponent, FormsModule, LevelUpComponent, PickerComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './character.page.html',
   styleUrl: './character.page.scss',
@@ -63,6 +64,9 @@ export class CharacterPage implements OnInit {
   readonly icons = Object.entries(ICONS).map(([id, i]) => ({ id, ...i }));
   readonly assetUrl = assetUrl;
   readonly signed = signed;
+  readonly recovery = RECOVERY;
+  /** A campanha usa Deuses e Divindades. */
+  readonly divineRules = signal(false);
   readonly damage = damageText;
 
   readonly character = signal<Character | null>(null);
@@ -121,6 +125,7 @@ export class CharacterPage implements OnInit {
 
   ngOnInit(): void {
     const isNew = this.characterId() === 'novo';
+    this.api.campaign(this.campaignId()).subscribe({ next: (c) => this.divineRules.set(c.divineRules), error: () => undefined });
     forkJoin([this.api.forge(this.campaignId()), isNew ? of(null) : this.api.character(this.characterId())]).subscribe({
       next: ([forge, character]) => {
         this.forge.set(forge);

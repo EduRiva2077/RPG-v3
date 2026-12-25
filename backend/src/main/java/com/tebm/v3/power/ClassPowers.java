@@ -1,6 +1,7 @@
 package com.tebm.v3.power;
 
 import com.tebm.v3.character.CharacterClass;
+import com.tebm.v3.character.CharacterRules;
 import com.tebm.v3.character.CharacterSheet;
 import com.tebm.v3.character.ClassLevel;
 import com.tebm.v3.character.Subclass;
@@ -39,7 +40,7 @@ public final class ClassPowers {
     private ClassPowers(CharacterSheet sheet, int total) {
         this.sheet = sheet;
         this.total = total;
-        this.proficiency = CharacterClass.proficiencyBonus(total);
+        this.proficiency = CharacterRules.proficiency(sheet, total);
         this.scores = sheet.abilities();
     }
 

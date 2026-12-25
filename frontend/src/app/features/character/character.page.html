@@ -61,6 +61,9 @@
                   <small class="muted">Resistência {{ ability(a.code) ? signed(ability(a.code)!.save) : '' }}</small></label>
               }
             </div>
+            @if (divineRules() || s.divine) {
+              <tebm-divine-form [value]="s.divine" [traits]="check()?.derived?.divinity ?? null" (valueChange)="s.divine = $event; touch()" />
+            }
             <h3>Perícias @if (classInfo(); as c) { <span class="muted">{{ c.label }} escolhe {{ c.skillChoices }}, mais as do antecedente e da raça</span> }</h3>
             <ul class="skills">
               @for (k of options()?.skills; track k.id) {
@@ -82,7 +85,7 @@
               <div class="hp">
                 <label class="field"><span>PV máximo</span><input type="number" name="hp" required min="1" max="999" [(ngModel)]="s.maxHitPoints" /></label>
                 @if (check() && check()!.suggestedHitPoints !== s.maxHitPoints) {
-                  <button type="button" class="link" title="Dado de vida cheio no 1º nível e a média nos outros, mais CON" (click)="useSuggestedHitPoints()">usar {{ check()!.suggestedHitPoints }}</button>
+                  <button type="button" class="link" [title]="s.divine ? 'Dados de vida cheios, Robusto e CON vezes o Posto Divino' : 'Dado de vida cheio no 1º nível e a média nos outros, mais CON'" (click)="useSuggestedHitPoints()">usar {{ check()!.suggestedHitPoints }}</button>
                 }
               </div>
               <label class="field"><span>Armadura</span>
@@ -199,7 +202,7 @@
               @if (c.derived.powers.length) {
                 <h3>Poderes</h3>
                 @for (p of c.derived.powers; track p.id) {
-                  <details><summary>{{ p.name }} <span class="muted">{{ p.pool && p.pool.max < 1000 ? p.pool.max + ' por descanso ' + (p.pool.recovery === 'SHORT' ? 'curto' : 'longo') : 'à vontade' }}</span></summary>
+                  <details><summary>{{ p.name }} <span class="muted">{{ p.pool && p.pool.max < 1000 ? p.pool.max + ', ' + recovery[p.pool.recovery] : 'à vontade' }}</span></summary>
                     <p class="text">{{ p.source }}. {{ p.note }}</p></details>
                 }
               }

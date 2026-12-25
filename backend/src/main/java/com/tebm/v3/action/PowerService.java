@@ -9,7 +9,7 @@ import com.tebm.v3.cue.Cue;
 import com.tebm.v3.cue.Cues;
 import com.tebm.v3.common.NotFoundException;
 import com.tebm.v3.common.RuleViolationException;
-import com.tebm.v3.power.Pool;
+import com.tebm.v3.divine.DivinePowers;
 import com.tebm.v3.power.Power;
 import com.tebm.v3.power.Power.Amount;
 import com.tebm.v3.power.Power.Targets;
@@ -58,7 +58,12 @@ public class PowerService {
         }
         if (p.pool() != null && token.resourceUsed(p.pool().id()) + cost > p.pool().max()) {
             return p.pool().max() - token.resourceUsed(p.pool().id()) < 1
-                    ? p.pool().label() + ": sem usos até o descanso " + (p.pool().recovery() == Pool.Rest.SHORT ? "curto" : "longo")
+                    ? p.pool().label() + ": " + switch (p.pool().recovery()) {
+                        case SHORT -> "sem usos até o descanso curto";
+                        case LONG -> "sem usos até o descanso longo";
+                        case TURN -> "sem usos até o próximo turno";
+                        case RECHARGE -> "ainda não recarregou";
+                    }
                     : p.pool().label() + ": restam " + (p.pool().max() - token.resourceUsed(p.pool().id()));
         }
         return budget.refusal(p.economy());
@@ -69,7 +74,7 @@ public class PowerService {
         Scene scene = scenes.require(sceneId);
         Token user = tokens.require(sceneId, tokenId);
         PlayerCharacter character = attacks.characterOf(user);
-        Power p = power(character, r.powerId());
+        Power p = power(user, character, r.powerId());
         String reason = refusal(user, p, cost(p, r), new TurnBudget(scene, user, character));
         List<PowerTarget> targets = targets(scene, user, p, r).stream().map(t -> target(scene, user, p, t)).toList();
         if (reason == null) {
@@ -86,7 +91,7 @@ public class PowerService {
         Scene scene = scenes.require(sceneId);
         Token user = tokens.require(sceneId, tokenId);
         PlayerCharacter character = attacks.characterOf(user);
-        Power p = power(character, r.powerId());
+        Power p = power(user, character, r.powerId());
         PowerPreview preview = preview(sceneId, tokenId, r);
         if (preview.blocked() != null) {
             throw new RuleViolationException(preview.blocked() + ".");
@@ -117,10 +122,10 @@ public class PowerService {
                 if (d20 == null) {
                     throw new RuleViolationException("Informe a resistência de " + t.getName() + ".");
                 }
-                saved = d20 + t.saveBonus(p.saveAbility()) >= p.saveDc();
+                saved = t.natural(d20) + t.saveBonus(p.saveAbility()) >= p.saveDc();
                 text.append(' ').append(t.getName()).append(saved ? " resistiu." : " falhou na resistência.");
             }
-            struck.add(new Cue.Target(t.getId(), saved ? Cue.Outcome.SAVED : p.amount() == Amount.DAMAGE ? Cue.Outcome.HIT
+            struck.add(new Cue.Target(t.getId(), saved ? Cue.Outcome.SAVED : p.amount() == Amount.DAMAGE || p.amount() == Amount.FELL ? Cue.Outcome.HIT
                     : p.amount() == Amount.NONE ? Cue.Outcome.AFFECTED : Cue.Outcome.HEALED));
             apply(p, t, saved, p.amount() == Amount.BUDGET ? amounts.getOrDefault(t.getId(), 0) : rolled, text, effects);
         }
@@ -131,10 +136,10 @@ public class PowerService {
         }
         new TurnBudget(scene, user, character).spend(p.economy());
         if (p.extraAction()) {
-            user.setTurnUse(user.getTurnUse().withAction(null));
+            user.setTurnUse(DivinePowers.isAction(p) ? user.getTurnUse().granting(true) : user.getTurnUse().withAction(null));
         }
         effects.forEach(Runnable::run);
-        boolean healing = p.amount() != Amount.DAMAGE && p.amount() != Amount.NONE;
+        boolean healing = p.amount() != Amount.DAMAGE && p.amount() != Amount.NONE && p.amount() != Amount.FELL;
         cues.play(sceneId, Cue.of(Cue.Kind.POWER, user.getId(), p.damageType(), healing, null, struck));
     }
 
@@ -161,6 +166,12 @@ public class PowerService {
                     effects.add(() -> t.damage(damage, false));
                 }
             }
+            case FELL -> {
+                if (!saved) {
+                    text.append(' ').append(t.getName()).append(" caiu a 0 PV.");
+                    effects.add(() -> t.damage(t.getHitPoints() + t.getTemporaryHitPoints(), false));
+                }
+            }
             case NONE -> {
             }
         }
@@ -169,7 +180,7 @@ public class PowerService {
         }
         Condition c = p.condition();
         if (c != null) {
-            if (t.getDefenses().conditions().contains(c.name())) {
+            if (t.currentDefenses().conditions().contains(c.name())) {
                 text.append(' ').append(t.getName()).append(" é imune a ").append(c.label().toLowerCase()).append('.');
             } else {
                 text.append(' ').append(t.getName()).append(" está ").append(c.label().toLowerCase()).append('.');
@@ -193,9 +204,9 @@ public class PowerService {
                 : p.variableCost() && r.cost() != null ? r.cost() : p.cost();
     }
 
-    private Power power(PlayerCharacter character, String id) {
-        return powers.of(character).stream().filter(p -> p.id().equals(id)).findFirst()
-                .orElseThrow(() -> new NotFoundException("Este personagem não tem esse poder."));
+    private Power power(Token user, PlayerCharacter character, String id) {
+        return powers.of(user, character).stream().filter(p -> p.id().equals(id)).findFirst()
+                .orElseThrow(() -> new NotFoundException("Quem age não tem esse poder."));
     }
 
     private List<Token> targets(Scene scene, Token user, Power p, PowerRequest r) {
@@ -211,8 +222,14 @@ public class PowerService {
     private static PowerTarget target(Scene scene, Token user, Power p, Token t) {
         double distance = t.getId().equals(user.getId()) ? 0 : AttackRules.distance(scene, user, t);
         String problem = p.rangeM() != null && distance > p.rangeM() + 0.01 ? t.getName() + " está fora de alcance"
-                : t.isDead() ? t.getName() + " já está fora de combate" : null;
+                : t.isDead() ? t.getName() + " já está fora de combate"
+                : spared(user, p, t) ? t.getName() + " é imune: tem Posto Divino igual ou maior" : null;
         return new PowerTarget(t.getId(), t.getName(), p.saveAbility() == null ? null : t.saveBonus(p.saveAbility()),
-                AttackRules.saveNote(t, p.saveAbility(), true), problem);
+                AttackRules.saveNote(t, p.saveAbility(), !DivinePowers.isDivine(p)), problem);
+    }
+
+    private static boolean spared(Token user, Power p, Token t) {
+        return p.saveAbility() != null && DivinePowers.isDivine(p) && t.divinity() != null && user.divinity() != null
+                && t.divinity().rank() >= user.divinity().rank();
     }
 }

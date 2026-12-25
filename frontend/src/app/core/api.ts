@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, Mode,
+  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, DivineTalent, Mode,
   Monster, MovePreview, OracleAnswer, PowerPreview, PowerRequest, PropRequest, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
   TokenRequest, TravelingCharacter, TurnAction, Weapon,
 } from './models';
@@ -24,8 +24,8 @@ export class Api {
   createCampaign(name: string): Observable<Campaign> {
     return this.http.post<Campaign>('/api/v1/campaigns', { name });
   }
-  renameCampaign(id: string, name: string): Observable<Campaign> {
-    return this.http.put<Campaign>(`/api/v1/campaigns/${id}`, { name });
+  editCampaign(id: string, name: string, divineRules: boolean): Observable<Campaign> {
+    return this.http.put<Campaign>(`/api/v1/campaigns/${id}`, { name, divineRules });
   }
   deleteCampaign(id: string): Observable<void> {
     return this.http.delete<void>(`/api/v1/campaigns/${id}`);
@@ -65,8 +65,8 @@ export class Api {
     return this.http.post<Board>(`${this.scene(sceneId)}/undo`, null);
   }
 
-  createToken(sceneId: string, sheet: TokenRequest, x: number, y: number): Observable<Board> {
-    return this.http.post<Board>(`${this.scene(sceneId)}/tokens`, { sheet, x, y });
+  createToken(sceneId: string, sheet: TokenRequest, x: number, y: number, creature: string | null = null): Observable<Board> {
+    return this.http.post<Board>(`${this.scene(sceneId)}/tokens`, { sheet, x, y, creature });
   }
   editToken(sceneId: string, tokenId: string, sheet: TokenRequest): Observable<Board> {
     return this.http.put<Board>(this.token(sceneId, tokenId), sheet);
@@ -237,6 +237,9 @@ export class Api {
   }
   monsters(): Observable<Monster[]> {
     return this.http.get<Monster[]>('/api/v1/compendium/monsters');
+  }
+  divineTalents(): Observable<DivineTalent[]> {
+    return this.http.get<DivineTalent[]>('/api/v1/compendium/divine-talents');
   }
   weapons(): Observable<Weapon[]> {
     return this.http.get<Weapon[]>('/api/v1/compendium/weapons');
