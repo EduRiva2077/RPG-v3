@@ -330,7 +330,9 @@ export class TablePage implements OnInit {
 
   removeSelected(): void {
     const token = this.store.selected();
-    if (token && confirm(`Remover ${token.name} da cena? Isso não pode ser desfeito.`)) {
+    if (token && confirm(token.characterId
+      ? `Tirar ${token.name} do mapa? A ficha continua salva na campanha.`
+      : `Excluir ${token.name} do mapa? Isso não pode ser desfeito.`)) {
       this.store.run((api, scene) => api.deleteToken(scene, token.id), () => this.select(null));
     }
   }
@@ -468,7 +470,7 @@ export class TablePage implements OnInit {
       this.map()?.rotate(e.key.toLowerCase() === 'q' ? -Math.PI / 8 : Math.PI / 8);
     } else if (e.key === 'Delete' && this.prop()) {
       this.removeProp();
-    } else if (e.key === 'Delete' && this.master()) {
+    } else if (e.key === 'Delete') {
       this.removeSelected();
     }
   }

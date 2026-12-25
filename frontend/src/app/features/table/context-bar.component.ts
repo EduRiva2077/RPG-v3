@@ -94,8 +94,8 @@ import { EffectFormComponent } from '../../core/effect-form.component';
         <button type="button" class="btn" [class.on]="sheetOpen()" [attr.aria-expanded]="sheetOpen()" (click)="sheet.emit()">Ficha</button>
         @if (mode() === 'MASTER') {
           <button type="button" class="btn" [disabled]="busy()" (click)="toggleHidden.emit()">{{ token().hidden ? 'Revelar' : 'Ocultar' }}</button>
-          <button type="button" class="btn quiet" [disabled]="busy()" (click)="remove.emit()">Remover</button>
         }
+        <button type="button" class="btn quiet" title="Delete" [disabled]="busy()" (click)="remove.emit()">Excluir</button>
       </div>
     </section>
   `,

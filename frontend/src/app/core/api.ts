@@ -292,6 +292,9 @@ export function errorMessage(e: unknown): string {
     if (e.status === 413) {
       return 'A imagem passa do limite de 20 MB.';
     }
+    if (e.status === 403) {
+      return 'O servidor recusou este endereço, e nada foi salvo. Abra pelo endereço local ou libere-o em ALLOWED_ORIGINS.';
+    }
     if (e.status === 0 || e.status >= 502) {
       return 'Sem conexão com o servidor. Confira se o backend está no ar e tente de novo.';
     }
