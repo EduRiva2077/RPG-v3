@@ -39,11 +39,15 @@ public enum Armor {
         return proficiency;
     }
 
+    public int base() {
+        return base;
+    }
+
     int armorClass(int dexterity) {
         return base + Math.min(maxDexterity, dexterity);
     }
 
-    int minStrength() {
+    public int minStrength() {
         return minStrength;
     }
 

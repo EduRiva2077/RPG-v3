@@ -156,6 +156,18 @@ public class SceneService {
         scenes.require(sceneId).present();
     }
 
+    /** Câmera da tela dos jogadores. */
+    @Transactional
+    public void setPlayerView(UUID sceneId, PlayerView view) {
+        scenes.require(sceneId).setPlayerView(view);
+    }
+
+    /** handout null tira o cartão da tela. */
+    @Transactional
+    public void setHandout(UUID sceneId, Handout handout) {
+        scenes.require(sceneId).setHandout(handout);
+    }
+
     private void apply(Scene scene, SceneRequest r) {
         assets.requireExists(r.mapAssetId());
         scene.configure(r.name(), r.mapAssetId(), r.terrain(), r.widthM(), r.heightM(), r.gridEnabled());

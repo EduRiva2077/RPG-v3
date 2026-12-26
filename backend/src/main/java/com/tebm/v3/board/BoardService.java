@@ -13,6 +13,8 @@ import com.tebm.v3.combat.TurnOrder;
 import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.cue.Cue;
 import com.tebm.v3.cue.Cues;
+import com.tebm.v3.puzzle.Puzzle;
+import com.tebm.v3.puzzle.PuzzleDtos.DisplayPuzzle;
 import com.tebm.v3.scene.CellSet;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneDtos.SceneResponse;
@@ -79,14 +81,16 @@ public class BoardService {
                 s.isGridEnabled(), s.isFogEnabled(), s.columns(), s.rows(), s.getRevealed().encode(),
                 s.visibleWalls().encode(), s.visibleProps(), s.getRound(), active,
                 visible.stream().map(DisplayToken::from).toList(),
-                TurnOrder.of(visible).stream().map(Token::getId).toList(), visible(s, visible), looks(visible));
+                TurnOrder.of(visible).stream().map(Token::getId).toList(), visible(s, visible), looks(visible),
+                s.getId(), s.getPlayerView(), s.getPuzzles().stream().filter(Puzzle::shown).findFirst().map(DisplayPuzzle::of).orElse(null),
+                s.getHandout());
     }
 
     private Map<UUID, Appearance> looks(List<Token> shown) {
         Map<UUID, UUID> tokenOf = shown.stream().filter(t -> t.getCharacterId() != null)
                 .collect(Collectors.toMap(Token::getCharacterId, Token::getId));
         return characters.findAllById(tokenOf.keySet()).stream()
-                .collect(Collectors.toMap(c -> tokenOf.get(c.getId()), c -> Appearance.of(c.getSheet())));
+                .collect(Collectors.toMap(c -> tokenOf.get(c.getId()), c -> Appearance.of(c.outfit())));
     }
 
     /** A encenação sem o que entregaria um token oculto: nem quem agiu, nem os alvos, nem a área que sai dele. */

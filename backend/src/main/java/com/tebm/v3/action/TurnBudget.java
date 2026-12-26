@@ -33,11 +33,11 @@ final class TurnBudget {
     }
 
     int attacksPerAction() {
-        return character == null ? 1 : CharacterRules.attacksPerAction(character.getSheet(), character.getLevel());
+        return character == null ? 1 : CharacterRules.attacksPerAction(character.outfit(), character.getLevel());
     }
 
     int kiMax() {
-        return character == null ? 0 : CharacterRules.kiMax(character.getSheet(), character.getLevel());
+        return character == null ? 0 : CharacterRules.kiMax(character.outfit(), character.getLevel());
     }
 
     private int ki() {
@@ -200,7 +200,7 @@ final class TurnBudget {
     }
 
     private boolean cunning(boolean dodge) {
-        return !dodge && !use.bonusUsed() && character.getSheet().levelIn(CharacterClass.LADINO, character.getLevel()) >= 2;
+        return !dodge && !use.bonusUsed() && character.outfit().levelIn(CharacterClass.LADINO, character.getLevel()) >= 2;
     }
 
     private boolean stepOfTheWind() {

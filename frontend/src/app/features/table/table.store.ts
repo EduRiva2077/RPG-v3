@@ -1,8 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, Subject, catchError, of, switchMap, throttleTime } from 'rxjs';
+import { Observable, Subject, catchError, of, switchMap, throttleTime, throwError } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Api, errorMessage } from '../../core/api';
-import { Board, Mode, MovePreview } from '../../core/models';
+import { Api, Refusal, errorMessage } from '../../core/api';
+import { Board, Mode, MovePreview, TurnAction } from '../../core/models';
 import { TokenDrag } from './board.component';
 
 /** Estado da mesa aberta. A verdade é sempre a última Board devolvida pelo backend. */
@@ -82,9 +82,17 @@ export class TableStore {
     this.preview.set(null);
   }
 
+  /** Soltar pergunta antes: um destino impossível só avisa, sem mandar um comando que o servidor recusaria. */
   drop(d: TokenDrag): void {
+    const mode = this.mode();
     this.endDrag();
-    this.run((api, scene) => api.move(scene, d.tokenId, d.x, d.y, this.mode()));
+    this.run((api, scene) => api.previewMove(scene, d.tokenId, d.x, d.y, mode).pipe(
+      switchMap((p) => (p.allowed ? api.move(scene, d.tokenId, d.x, d.y, mode) : refuse(p.reason ?? 'Movimento impossível')))));
+  }
+
+  turnAction(tokenId: string, action: TurnAction): void {
+    this.run((api, scene) => api.actions(scene, tokenId).pipe(
+      switchMap(({ refusals }) => (refusals[action] ? refuse(refusals[action]) : api.turnAction(scene, tokenId, action)))));
   }
 
   undo(): void {
@@ -103,3 +111,5 @@ export class TableStore {
     this.noticeTimer = setTimeout(() => this.notice.set(''), 6000);
   }
 }
+
+const refuse = (reason: string): Observable<never> => throwError(() => new Refusal(reason.replace(/\.?$/, '.')));

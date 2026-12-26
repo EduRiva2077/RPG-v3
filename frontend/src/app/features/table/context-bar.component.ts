@@ -92,6 +92,7 @@ import { EffectFormComponent } from '../../core/effect-form.component';
         <button type="button" class="btn" [class.on]="open() === 'conditions'" [attr.aria-expanded]="open() === 'conditions'" (click)="show('conditions')">Condição</button>
         <button type="button" class="btn" [class.on]="open() === 'effects'" [attr.aria-expanded]="open() === 'effects'" (click)="show('effects')">Efeitos{{ token().effects.length ? ' (' + token().effects.length + ')' : '' }}</button>
         <button type="button" class="btn" [class.on]="sheetOpen()" [attr.aria-expanded]="sheetOpen()" (click)="sheet.emit()">Ficha</button>
+        @if (token().characterId) { <button type="button" class="btn" [class.on]="packOpen()" [attr.aria-expanded]="packOpen()" (click)="pack.emit()">Mochila</button> }
         @if (mode() === 'MASTER') {
           <button type="button" class="btn" [disabled]="busy()" (click)="toggleHidden.emit()">{{ token().hidden ? 'Revelar' : 'Ocultar' }}</button>
         }
@@ -142,6 +143,7 @@ export class ContextBarComponent {
   readonly busy = input(false);
   readonly sheetOpen = input(false);
   readonly actionOpen = input(false);
+  readonly packOpen = input(false);
 
   readonly hitPoints = output<{ delta: number; damageType: string | null; magical: boolean }>();
   readonly exhaustion = output<number>();
@@ -151,6 +153,7 @@ export class ContextBarComponent {
   readonly setConditions = output<string[]>();
   readonly sheet = output<void>();
   readonly action = output<void>();
+  readonly pack = output<void>();
   readonly standUp = output<void>();
   readonly deathSave = output<number>();
   readonly concentrationSave = output<number>();

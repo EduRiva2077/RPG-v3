@@ -70,7 +70,7 @@ public final class ClassPowers {
             case MAGO -> wizard(c.level());
             case MONGE -> monk(c.level());
             case PALADINO -> paladin(c.level());
-            case PATRULHEIRO -> {
+            case PATRULHEIRO, PROPRIA -> {
             }
         }
     }

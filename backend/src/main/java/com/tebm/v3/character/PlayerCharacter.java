@@ -8,7 +8,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.tebm.v3.item.Coins;
+import com.tebm.v3.item.InventoryEntry;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Personagem de uma campanha. Existe com ou sem token; em cena, os PV e recursos atuais são os do token. */
@@ -67,6 +71,11 @@ public class PlayerCharacter {
         this.updatedAt = Instant.now();
     }
 
+    public void carry(List<InventoryEntry> inventory, Coins coins) {
+        sheet = sheet.carrying(inventory, coins);
+        updatedAt = Instant.now();
+    }
+
     void gain(int amount) {
         experience = Math.max(Experience.threshold(level), Math.min(9_999_999, experience + amount));
         updatedAt = Instant.now();
@@ -100,6 +109,12 @@ public class PlayerCharacter {
         return experience;
     }
 
+    /** A ficha com itens e conteúdo da forja aplicados: é a que as regras usam. */
+    public CharacterSheet outfit() {
+        return sheet.outfitted(level);
+    }
+
+    /** O que o jogador escreveu. */
     public CharacterSheet getSheet() {
         return sheet;
     }

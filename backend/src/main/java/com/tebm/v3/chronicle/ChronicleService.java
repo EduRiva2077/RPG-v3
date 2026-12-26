@@ -1,6 +1,9 @@
 package com.tebm.v3.chronicle;
 
+import com.tebm.v3.character.CharacterRepository;
+import com.tebm.v3.character.PlayerCharacter;
 import com.tebm.v3.common.RuleViolationException;
+import com.tebm.v3.puzzle.Puzzle;
 import com.tebm.v3.scene.CellSet;
 import com.tebm.v3.scene.Scene;
 import com.tebm.v3.scene.SceneRepository;
@@ -19,8 +22,11 @@ public class ChronicleService {
     private final ChronicleRepository entries;
     private final SceneRepository scenes;
     private final TokenRepository tokens;
+    private final CharacterRepository characters;
 
-    public ChronicleService(ChronicleRepository entries, SceneRepository scenes, TokenRepository tokens) {
+    public ChronicleService(ChronicleRepository entries, SceneRepository scenes, TokenRepository tokens,
+                            CharacterRepository characters) {
+        this.characters = characters;
         this.entries = entries;
         this.scenes = scenes;
         this.tokens = tokens;
@@ -33,19 +39,34 @@ public class ChronicleService {
 
     /** round é a rodada em que a linha aparece: em mudanças de turno, a que está começando. */
     public void record(Scene scene, int round, String message, List<Token> tokens) {
-        save(scene, round, message, tokens, null);
+        save(scene, round, message, tokens, null, null, null);
     }
 
     /** Para mudanças de névoa, terreno, paredes e objetos. */
     public void recordCells(Scene scene, String message) {
-        save(scene, scene.getRound(), message, List.of(), new PreviousState.Cells(
-                scene.isFogEnabled(), scene.getRevealed().encode(), scene.getDifficult().encode(),
-                scene.getWalls().encode(), scene.getProps()));
+        save(scene, scene.getRound(), message, List.of(), cells(scene), null, null);
     }
 
-    private void save(Scene scene, int round, String message, List<Token> tokens, PreviousState.Cells cells) {
+    /** Para puzzles, que também podem abrir portas. */
+    public void recordPuzzles(Scene scene, String message) {
+        save(scene, scene.getRound(), message, List.of(), cells(scene), scene.getPuzzles(), null);
+    }
+
+    /** Para itens gastos na mesa: desfazer devolve o item. */
+    public void recordItem(Scene scene, String message, PlayerCharacter owner, List<Token> tokens) {
+        save(scene, scene.getRound(), message, tokens, null, null,
+                new PreviousState.Carried(owner.getId(), owner.getSheet().inventory()));
+    }
+
+    private static PreviousState.Cells cells(Scene scene) {
+        return new PreviousState.Cells(scene.isFogEnabled(), scene.getRevealed().encode(), scene.getDifficult().encode(),
+                scene.getWalls().encode(), scene.getProps());
+    }
+
+    private void save(Scene scene, int round, String message, List<Token> tokens, PreviousState.Cells cells,
+                      List<Puzzle> puzzles, PreviousState.Carried carried) {
         entries.save(new ChronicleEntry(scene.getId(), round, message, new PreviousState(
-                scene.getRound(), scene.getActiveTokenId(), tokens.stream().map(Token::state).toList(), cells)));
+                scene.getRound(), scene.getActiveTokenId(), tokens.stream().map(Token::state).toList(), cells, puzzles, carried)));
     }
 
     public List<ChronicleEntry> latest(UUID sceneId) {
@@ -67,6 +88,13 @@ public class ChronicleService {
             if (c.walls() != null) { // linhas anteriores às paredes não as conhecem
                 scene.setScenery(CellSet.decode(c.walls()), c.props());
             }
+        }
+        if (previous.puzzles() != null) {
+            scene.setPuzzles(previous.puzzles());
+        }
+        if (previous.carried() != null) {
+            characters.findById(previous.carried().characterId())
+                    .ifPresent(c -> c.carry(previous.carried().inventory(), c.getSheet().coins()));
         }
         entries.delete(last);
     }

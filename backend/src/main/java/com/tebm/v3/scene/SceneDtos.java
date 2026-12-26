@@ -1,5 +1,6 @@
 package com.tebm.v3.scene;
 
+import com.tebm.v3.puzzle.Puzzle;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.DecimalMax;
@@ -61,6 +62,9 @@ public final class SceneDtos {
             String walls,
             List<Prop> props,
             boolean presented,
+            /* com as soluções: só para o Mestre */ List<Puzzle> puzzles,
+            PlayerView playerView,
+            Handout handout,
             /* Há uma entrega de XP que ainda pode ser desfeita */ boolean experienceAwarded,
             int round,
             UUID activeTokenId
@@ -69,7 +73,7 @@ public final class SceneDtos {
             return new SceneResponse(s.getId(), s.getCampaignId(), s.getName(), s.getMapAssetId(), s.getTerrain(),
                     s.getWidthM(), s.getHeightM(), s.isGridEnabled(), s.isFogEnabled(), s.columns(),
                     s.rows(), s.getRevealed().encode(), s.getDifficult().encode(),
-                    s.getWalls().encode(), s.getProps(), presented, s.getLastAward() != null, s.getRound(), s.getActiveTokenId());
+                    s.getWalls().encode(), s.getProps(), presented, s.getPuzzles(), s.getPlayerView(), s.getHandout(), s.getLastAward() != null, s.getRound(), s.getActiveTokenId());
         }
     }
 }

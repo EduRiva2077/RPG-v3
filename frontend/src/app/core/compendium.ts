@@ -10,6 +10,7 @@ export class Compendium {
   readonly spells = once(this.api.spells());
   readonly monsters = once(this.api.monsters());
   readonly weapons = once(this.api.weapons());
+  readonly items = once(this.api.items());
   readonly classes = once(this.api.classes());
   readonly sheetOptions = once(this.api.sheetOptions());
   readonly divineTalents = once(this.api.divineTalents());

@@ -36,7 +36,10 @@
       <button type="button" class="btn quiet" [disabled]="!b.canUndo || store.busy()" title="Ctrl+Z" (click)="store.undo()">Desfazer</button>
       <button type="button" class="btn quiet" [class.on]="side() === 'chronicle'" [attr.aria-expanded]="side() === 'chronicle'" (click)="toggleSide('chronicle')">Crônica</button>
       <button type="button" class="btn quiet" [class.on]="side() === 'oracle'" [attr.aria-expanded]="side() === 'oracle'" title="O" (click)="toggleSide('oracle')">Oráculo</button>
-      <a class="btn quiet" href="/exibicao" target="tebm-exibicao" (click)="present()">{{ b.scene.presented ? 'Tela dos jogadores' : 'Mostrar aos jogadores' }}</a>
+      @if (!master() && b.scene.puzzles.length) {
+        <button type="button" class="btn quiet" [class.on]="side() === 'puzzles'" [attr.aria-expanded]="side() === 'puzzles'" (click)="toggleSide('puzzles')">Puzzles</button>
+      }
+      <button type="button" class="btn quiet" [class.on]="side() === 'players'" [attr.aria-expanded]="side() === 'players'" title="Câmera e cartões da tela dos jogadores" (click)="toggleSide('players')">Jogadores</button>
     </div>
   </header>
 
@@ -46,6 +49,7 @@
       <button type="button" class="btn quiet" [class.on]="prep() === 'character'" (click)="togglePrep('character')">Personagem</button>
       <button type="button" class="btn quiet" [class.on]="prep() === 'terrain'" title="F" (click)="toggleFogTools()">Névoa</button>
       <button type="button" class="btn quiet" [class.on]="prep() === 'scenery'" (click)="togglePrep('scenery')">Cenário</button>
+      <button type="button" class="btn quiet" [class.on]="side() === 'puzzles'" (click)="toggleSide('puzzles')">Puzzles</button>
       <button type="button" class="btn quiet" [class.on]="prep() === 'scene'" (click)="togglePrep('scene')">Cena</button>
     </nav>
   }
@@ -144,13 +148,25 @@
   }
 
   @if (side(); as p) {
-    @if ((p !== 'sheet' && p !== 'action') || store.selected()) {
+    @if ((p !== 'sheet' && p !== 'action' && p !== 'pack') || store.selected()) {
       <aside class="panel side">
         <button type="button" class="btn quiet close" aria-label="Fechar painel" (click)="closeSide()">✕</button>
         @switch (p) {
           @case ('oracle') {
             <h2>Oráculo</h2>
             <tebm-oracle-panel [campaignId]="b.scene.campaignId" />
+          }
+          @case ('pack') {
+            <h2>{{ store.selected()!.name }}</h2>
+            @if (store.selected()!.characterId; as id) { <tebm-pack-panel [characterId]="id" /> } @else { <p class="muted">Só personagens com ficha têm mochila.</p> }
+          }
+          @case ('puzzles') {
+            <h2>Puzzles</h2>
+            <tebm-puzzle-panel />
+          }
+          @case ('players') {
+            <h2>Tela dos jogadores</h2>
+            <tebm-players-panel (mine)="shareView()" />
           }
           @case ('action') {
             <h2>{{ store.selected()!.name }}</h2>
@@ -205,8 +221,8 @@
     @if (store.notice()) { <p class="panel notice" role="alert">{{ store.notice() }}</p> }
     @if (store.selected(); as t) {
       <tebm-context-bar [token]="t" [mode]="store.mode()" [inCombat]="store.inCombat()" [conditions]="conditions()"
-        [busy]="store.busy()" [sheetOpen]="side() === 'sheet'" [actionOpen]="side() === 'action'"
-        (action)="toggleSide('action')" (standUp)="turnAction('STAND_UP')" (deathSave)="deathSave($event)"
+        [busy]="store.busy()" [sheetOpen]="side() === 'sheet'" [actionOpen]="side() === 'action'" [packOpen]="side() === 'pack'"
+        (pack)="toggleSide('pack')" (action)="toggleSide('action')" (standUp)="turnAction('STAND_UP')" (deathSave)="deathSave($event)"
         (concentrationSave)="concentrationSave($event)" (endConcentration)="endConcentration()"
         (exhaustion)="setExhaustion($event)" (addEffect)="addEffect($event)" (removeEffect)="removeEffect($event)"
         (hitPoints)="changeHitPoints($event)" (temporary)="temporaryHitPoints($event)" (setConditions)="changeConditions($event)" (sheet)="toggleSide('sheet')"

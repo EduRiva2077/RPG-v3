@@ -28,6 +28,10 @@ public record Prop(UUID id, Type type, double x, double y, int angle, boolean op
         }
     }
 
+    public Prop opened() {
+        return new Prop(id, type, x, y, angle, true);
+    }
+
     boolean blocks() {
         return type.solid() && !(type == Type.PORTA && open);
     }

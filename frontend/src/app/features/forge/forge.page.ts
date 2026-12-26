@@ -9,13 +9,16 @@ import {
 } from '../../core/character.models';
 import { ABILITY_CODES, Compendium, damageText, signed, spellLevel } from '../../core/compendium';
 import { EffectFormComponent } from '../../core/effect-form.component';
+import { OWN_KINDS, OwnDrafts, OwnKind, isOwn, newOwn, ownDraft, ownHint, ownRequest } from '../../core/own-content';
+import { OwnFormComponent } from '../../core/own-form.component';
 import { DAMAGE_TYPES, Shape, Spell, Weapon, newEffect } from '../../core/models';
 
-const KINDS: { id: ForgeKind; label: string; one: string; hint: string }[] = [
-  { id: 'weapons', label: 'Armas', one: 'arma', hint: 'Entram na escolha de armas das fichas, com proficiência conferida.' },
-  { id: 'spells', label: 'Magias', one: 'magia', hint: 'Entram na escolha de magias das classes marcadas, com área, resistência e dano na mesa.' },
-  { id: 'attacks', label: 'Ataques', one: 'ataque', hint: 'Golpes próprios: sopros, investidas, poderes de item ou de classe.' },
-  { id: 'powers', label: 'Poderes', one: 'poder', hint: 'Talentos, itens mágicos, bênçãos e características de raça, com usos por descanso.' },
+const KINDS: { id: ForgeKind; label: string; one: string; feminine: boolean; hint: string }[] = [
+  { id: 'weapons', label: 'Armas', one: 'arma', feminine: true, hint: 'Entram na escolha de armas das fichas, com proficiência conferida.' },
+  { id: 'spells', label: 'Magias', one: 'magia', feminine: true, hint: 'Entram na escolha de magias das classes marcadas, com área, resistência e dano na mesa.' },
+  { id: 'attacks', label: 'Ataques', one: 'ataque', feminine: false, hint: 'Golpes próprios: sopros, investidas, poderes de item ou de classe.' },
+  { id: 'powers', label: 'Poderes', one: 'poder', feminine: false, hint: 'Talentos, itens mágicos, bênçãos e características de raça, com usos por descanso.' },
+  ...(Object.keys(OWN_KINDS) as OwnKind[]).map((id) => ({ id, ...OWN_KINDS[id] })),
 ];
 
 const SHAPES: { id: Shape; label: string }[] = [
@@ -43,10 +46,10 @@ const newPower = (): CustomPowerRequest => ({
   extraAction: false, classes: [], minLevel: 1, description: null,
 });
 
-/** A forja da campanha: armas, magias e ataques criados pelo Mestre. */
+/** A forja da campanha: tudo que o Mestre cria ou traz de fora do livro. */
 @Component({
   selector: 'tebm-forge-page',
-  imports: [EffectFormComponent, FormsModule, RouterLink],
+  imports: [EffectFormComponent, FormsModule, OwnFormComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './forge.page.html',
   styleUrl: './forge.page.scss',
@@ -56,6 +59,7 @@ export class ForgePage implements OnInit {
   readonly campaignId = input.required<string>();
 
   readonly kinds = KINDS;
+  readonly isOwn = isOwn;
   readonly shapes = SHAPES;
   readonly abilities = ABILITY_CODES;
   readonly levels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -64,7 +68,12 @@ export class ForgePage implements OnInit {
   readonly schools = ['Abjuração', 'Adivinhação', 'Conjuração', 'Encantamento', 'Evocação', 'Ilusão', 'Necromancia', 'Transmutação'];
   readonly times = ['1 ação', '1 ação bônus', '1 reação', '1 minuto', '10 minutos'];
   readonly dicePattern = '\\d{1,2}d\\d{1,3}';
-  readonly classes = toSignal(inject(Compendium).classes.pipe(catchError(() => of([]))), { initialValue: [] });
+  private readonly bookClasses = toSignal(inject(Compendium).classes.pipe(catchError(() => of([]))), { initialValue: [] });
+  /** As do livro e as da própria forja. */
+  readonly classes = computed(() => [
+    ...this.bookClasses().map((c) => ({ label: c.label, caster: c.caster })),
+    ...(this.forge()?.classes ?? []).map((c) => ({ label: c.name, caster: c.casting !== 'NONE' })),
+  ]);
 
   readonly kind = signal<ForgeKind>('weapons');
   readonly current = computed(() => KINDS.find((k) => k.id === this.kind())!);
@@ -75,7 +84,8 @@ export class ForgePage implements OnInit {
   readonly saved = signal('');
   readonly items = computed(() => {
     const f = this.forge();
-    return !f ? [] : this.kind() === 'weapons' ? f.weapons.map((w) => ({ id: w.id, name: w.name, hint: `${w.dice} ${w.damageType}` }))
+    const kind = this.kind();
+    return !f ? [] : isOwn(kind) ? f[kind].map((x) => ({ id: x.id, name: x.name, hint: ownHint(kind, x) })) : this.kind() === 'weapons' ? f.weapons.map((w) => ({ id: w.id, name: w.name, hint: `${w.dice} ${w.damageType}` }))
       : this.kind() === 'spells' ? f.spells.map((s) => ({ id: s.id, name: s.name, hint: spellLevel(s.level) }))
       : this.kind() === 'attacks' ? f.attacks.map((a) => ({ id: a.id, name: a.name, hint: damageText(a) }))
       : f.powers.map((p) => ({ id: p.id, name: p.name, hint: p.uses ? `${p.uses} por descanso` : 'À vontade' }));
@@ -85,6 +95,7 @@ export class ForgePage implements OnInit {
   spell = newSpell();
   attack = newAttack();
   power = newPower();
+  own: OwnDrafts[OwnKind] = newOwn('items');
   readonly conditions = toSignal(this.api.conditions().pipe(catchError(() => of([]))), { initialValue: [] });
   readonly signed = signed;
 
@@ -112,13 +123,22 @@ export class ForgePage implements OnInit {
     this.spell = newSpell();
     this.attack = newAttack();
     this.power = newPower();
+    this.own = newOwn(this.ownKind());
+  }
+
+  /** O tipo aberto, para o formulário comum; os quatro primeiros têm campos próprios. */
+  ownKind(): OwnKind {
+    const kind = this.kind();
+    return isOwn(kind) ? kind : 'items';
   }
 
   edit(id: string): void {
     this.reset();
     this.editing.set(id);
     const f = this.forge()!;
-    if (this.kind() === 'weapons') {
+    if (isOwn(this.kind())) {
+      this.own = ownDraft(this.ownKind(), f, id);
+    } else if (this.kind() === 'weapons') {
       this.weapon = weaponRequest(f.weapons.find((w) => w.id === id)!);
     } else if (this.kind() === 'spells') {
       this.spell = spellRequest(f.spells.find((s) => s.id === id)!);
@@ -131,7 +151,8 @@ export class ForgePage implements OnInit {
 
   /** O que está no formulário agora. */
   get draft(): WeaponRequest | CustomSpellRequest | CustomAttackRequest | CustomPowerRequest {
-    return { weapons: this.weapon, spells: this.spell, attacks: this.attack, powers: this.power }[this.kind()];
+    const kind = this.kind();
+    return kind === 'spells' ? this.spell : kind === 'attacks' ? this.attack : kind === 'powers' ? this.power : this.weapon;
   }
 
   toggleClass(label: string): void {
@@ -152,9 +173,10 @@ export class ForgePage implements OnInit {
   }
 
   save(): void {
-    const raw = this.draft;
+    const own = isOwn(this.kind());
+    const raw = own ? this.own : this.draft;
     // Campos de texto apagados voltam como '' e o backend espera null.
-    const request = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === '' ? null : v]));
+    const request = own ? ownRequest(this.ownKind(), this.own) : Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === '' ? null : v]));
     this.busy.set(true);
     this.error.set('');
     this.api.saveForged(this.campaignId(), this.kind(), this.editing(), request).subscribe({
@@ -175,7 +197,8 @@ export class ForgePage implements OnInit {
   remove(): void {
     const id = this.editing()!;
     const name = this.items().find((i) => i.id === id)?.name;
-    if (confirm(`Apagar ${name}? Some das fichas que usam. Isso não pode ser desfeito.`)) {
+    const outcome = isOwn(this.kind()) ? 'As fichas que já usam continuam com a cópia delas.' : 'Some das fichas que usam.';
+    if (confirm(`Apagar ${name}? ${outcome} Isso não pode ser desfeito.`)) {
       this.api.deleteForged(this.campaignId(), id).subscribe({
         next: () => {
           this.reset();

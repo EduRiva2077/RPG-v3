@@ -42,6 +42,29 @@ public record Defenses(Set<String> resist, Set<String> immune, Set<String> vulne
         return new Defenses(all, immune, vulnerable, onlyNonMagical, magicResistance, conditions, divine);
     }
 
+    /** Junta as defesas de duas fontes. A ressalva "só contra não mágicos" fica apenas quando as duas concordam ou só uma tem algo físico. */
+    public Defenses and(Defenses o) {
+        if (o.equals(NONE)) {
+            return this;
+        }
+        if (equals(NONE)) {
+            return o;
+        }
+        return new Defenses(union(resist, o.resist), union(immune, o.immune), union(vulnerable, o.vulnerable),
+                physical() && o.physical() ? onlyNonMagical && o.onlyNonMagical : physical() ? onlyNonMagical : o.onlyNonMagical,
+                magicResistance || o.magicResistance, union(conditions, o.conditions), divine || o.divine);
+    }
+
+    private boolean physical() {
+        return PHYSICAL.stream().anyMatch(t -> resist.contains(t) || immune.contains(t));
+    }
+
+    private static Set<String> union(Set<String> a, Set<String> b) {
+        Set<String> all = new LinkedHashSet<>(a);
+        all.addAll(b);
+        return all;
+    }
+
     /** 0, 0,5, 1 ou 2; null quando o dano mistura tipos com efeitos diferentes e o Mestre precisa decidir. */
     public Double factor(String damageType, boolean magical) {
         if (damageType == null || damageType.isBlank()) {

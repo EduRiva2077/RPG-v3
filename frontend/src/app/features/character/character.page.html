@@ -17,26 +17,35 @@
             </div>
             <div class="grid">
               <label class="field"><span>Classe</span>
-                <select name="characterClass" [(ngModel)]="s.characterClass" (ngModelChange)="s.subclass = null"><option [ngValue]="null">Sem classe</option>
-                  @for (c of classes(); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }</select></label>
+                <select name="characterClass" [ngModel]="classValue(s.characterClass)" (ngModelChange)="pickClass($event)"><option [ngValue]="null">Sem classe</option>
+                  @for (c of freeClasses(s.characterClass ?? ''); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }</select></label>
               <label class="field"><span>{{ s.otherClasses.length ? 'Nível total' : 'Nível' }}</span><input type="number" name="level" required min="1" max="20" [(ngModel)]="level" /></label>
               <label class="field"><span>Raça</span>
-                <select name="race" [(ngModel)]="s.race" (ngModelChange)="pickRace($event)">
+                <select name="race" [ngModel]="raceValue()" (ngModelChange)="pickRace($event)">
+                  @for (r of ownRaces(); track r.id) { <option [value]="'forja:' + r.id">{{ r.name }}</option> }
                   @for (r of options()?.races; track r.id) { <option [value]="r.id">{{ r.label }}</option> }</select></label>
               <label class="field"><span>Subclasse</span>
                 <select name="subclass" [disabled]="!s.characterClass" [(ngModel)]="s.subclass"><option [ngValue]="null">Ainda não escolhida</option>
                   @for (x of subclasses(s.characterClass, s.subclass); track x) { <option [ngValue]="x">{{ x }}</option> }</select></label>
-              <label class="field"><span>Antecedente</span><input name="background" maxlength="80" [(ngModel)]="s.background" /></label>
+              <label class="field"><span>Antecedente</span><input name="background" maxlength="80" list="backgrounds" autocomplete="off" [(ngModel)]="s.background" (change)="pickBackground()" />
+                <datalist id="backgrounds">@for (b of forge().backgrounds; track b.id) { <option [value]="b.name"></option> }</datalist></label>
               <label class="field"><span>Tendência</span><input name="alignment" maxlength="40" [(ngModel)]="s.alignment" /></label>
               <label class="field"><span>Jogador</span><input name="playerName" maxlength="80" autocomplete="off" [(ngModel)]="s.playerName" /></label>
               <label class="field"><span>Experiência</span><input type="number" name="experience" required min="0" max="9999999" [(ngModel)]="experience" /></label>
             </div>
+            @if (increases(); as i) { <p class="muted">{{ ownRace()!.name }}: some {{ i }} aos valores de habilidade.</p> }
+            @if (background(); as b) { <p class="muted">{{ b.name }}: {{ b.feature }}@if (b.tools) {. {{ b.tools }}}</p> }
+            <p class="own"><span class="muted">Não está no livro? Crie</span>
+              <button type="button" (click)="startCreating('races')">raça</button>
+              <button type="button" (click)="startCreating('classes')">classe</button>
+              <button type="button" (click)="startCreating('subclasses')">subclasse</button>
+              <button type="button" (click)="startCreating('backgrounds')">antecedente</button></p>
             @if (s.characterClass) {
               @for (c of s.otherClasses; track $index) {
                 <div class="grid multi" role="group" [attr.aria-label]="'Classe extra ' + ($index + 1)">
                   <label class="field"><span>Também é</span>
-                    <select [name]="'mc' + $index" [(ngModel)]="c.characterClass" (ngModelChange)="c.subclass = null">
-                      @for (x of freeClasses(c.characterClass); track x.id) { <option [value]="x.id">{{ x.label }}</option> }</select></label>
+                    <select [name]="'mc' + $index" [ngModel]="classValue(c.characterClass)" (ngModelChange)="pickClass($event, $index)">
+                      @for (x of freeClasses(c.characterClass); track x.id) { <option [ngValue]="x.id">{{ x.label }}</option> }</select></label>
                   <label class="field"><span>Nível nesta classe</span><input type="number" [name]="'ml' + $index" required min="1" max="19" [(ngModel)]="c.level" /></label>
                   <label class="field"><span>Subclasse</span>
                     <select [name]="'ms' + $index" [(ngModel)]="c.subclass"><option [ngValue]="null">Ainda não escolhida</option>
@@ -99,6 +108,7 @@
               }
               <label class="check"><input type="checkbox" name="shield" [(ngModel)]="s.shield" /> Usa escudo</label>
             </div>
+            @if (wears()) { <p class="muted">Armadura ou escudo equipados no inventário valem no lugar dos escolhidos aqui.</p> }
             <tebm-picker label="Armas" placeholder="Bordão, espada curta…" [options]="weaponOptions()" [value]="picked().weapons" (valueChange)="pick('weapons', $event)" />
             <tebm-picker label="Magias" placeholder="Bola de fogo, bênção…" [options]="spellOptions()" [value]="picked().spells" (valueChange)="pick('spells', $event)" />
             @if (forge().attacks.length) {
@@ -143,6 +153,13 @@
           </section>
 
           <section class="panel">
+            <h2>Inventário</h2>
+            <tebm-inventory (input)="$event.stopPropagation()" (change)="$event.stopPropagation()" [entries]="s.inventory" [coins]="s.coins" [pack]="check()?.derived?.pack ?? null"
+              [own]="forge().items" [companions]="companions()" [canShow]="!!character()?.location" [busy]="busy()" (added)="addItem($event)" (changed)="changeItem($event)"
+              (removed)="removeItem($event)" (given)="giveItem($event)" (coinsChanged)="s.coins = $event; touch()" (shown)="showItem($event)" (create)="startCreating('items')" />
+          </section>
+
+          <section class="panel">
             <h2>Pertences e história</h2>
             <div class="story">
               @for (x of storyFields; track x.key) {
@@ -177,7 +194,7 @@
             <section class="panel">
               <dl class="stats">
                 <div><dt>CA</dt><dd>{{ c.derived.armorClass }}</dd></div>
-                <div><dt>PV</dt><dd>{{ character() ? character()!.hitPoints + '/' : '' }}{{ s.maxHitPoints }}</dd></div>
+                <div><dt>PV</dt><dd>{{ character() ? character()!.hitPoints + '/' : '' }}{{ c.derived.maxHitPoints }}</dd></div>
                 <div><dt>Desloc.</dt><dd>{{ number(c.derived.speedM) }} m</dd></div>
                 <div><dt>Iniciativa</dt><dd>{{ signed(c.derived.initiative) }}</dd></div>
                 <div><dt>Proficiência</dt><dd>{{ signed(c.derived.proficiencyBonus) }}</dd></div>
@@ -228,6 +245,9 @@
           }
         </aside>
       </div>
+      @if (creating(); as x) {
+        <tebm-own-dialog [kind]="x.kind" [campaignId]="campaignId()" [forge]="forge()" [ofClass]="x.ofClass" (created)="born($event)" (closed)="creating.set(null)" />
+      }
     }
   </div>
 </main>

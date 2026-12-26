@@ -1,9 +1,8 @@
 :host { display: block; position: absolute; inset: 0; overflow: hidden; background: #080607; }
 
 svg { display: block; width: 100%; height: 100%; user-select: none; }
-:host(.interactive) { touch-action: none; cursor: grab; }
-:host(.interactive:active) { cursor: grabbing; }
-:host(.aiming), :host(.aiming) .token, :host(.aiming:active) { cursor: crosshair; }
+:host(.interactive), :host(.filmed) { touch-action: none; cursor: grab; }
+:host(.aiming), :host(.aiming) .token { cursor: crosshair; }
 
 canvas { display: block; width: 100%; height: 100%; }
 .overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; }

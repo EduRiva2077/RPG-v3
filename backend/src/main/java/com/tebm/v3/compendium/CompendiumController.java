@@ -3,6 +3,7 @@ package com.tebm.v3.compendium;
 import com.tebm.v3.character.Subclass;
 import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.divine.DivineTalent;
+import com.tebm.v3.item.Item;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,6 +42,11 @@ public class CompendiumController {
         return cached(compendium.weapons());
     }
 
+    @GetMapping("/items")
+    public ResponseEntity<List<Item>> items() {
+        return cached(compendium.items());
+    }
+
     @GetMapping("/divine-talents")
     public ResponseEntity<List<DivineTalent>> divineTalents() {
         return cached(compendium.divineTalents());
@@ -54,7 +60,7 @@ public class CompendiumController {
 
     @GetMapping("/classes")
     public List<ClassResponse> classes() {
-        return Arrays.stream(CharacterClass.values())
+        return CharacterClass.official().stream()
                 .map(c -> new ClassResponse(c, c.label(), c.hitDie(), c.spellAbility() != null,
                         c.skillChoices(), c.saves(), Arrays.stream(Subclass.values())
                                 .filter(s -> s.characterClass() == c).map(Subclass::label).toList())).toList();

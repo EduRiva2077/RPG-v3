@@ -2,12 +2,12 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, DivineTalent, Mode,
-  Monster, MovePreview, OracleAnswer, PowerPreview, PowerRequest, PropRequest, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
+  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, DivineTalent, Handout, Item, Mode,
+  Monster, MovePreview, OracleAnswer, PlayerView, PowerPreview, PowerRequest, PropRequest, PuzzleSetup, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
   TokenRequest, TravelingCharacter, TurnAction, Weapon,
 } from './models';
 import {
-  Character, CharacterRequest, Feature, Forge, ForgeKind, LevelUpPreview, SheetCheck, SheetOptions, Spoils,
+  Character, CharacterRequest, Coins, Feature, Forge, ForgeKind, InventoryEntry, LevelUpPreview, SheetCheck, SheetOptions, Spoils,
 } from './character.models';
 
 /** Só conversa com a API; nenhum estado de tela mora aqui. */
@@ -113,6 +113,33 @@ export class Api {
     return this.http.delete<Board>(`${this.scene(sceneId)}/props/${id}`);
   }
 
+  /** id null cria. */
+  savePuzzle(sceneId: string, id: string | null, setup: PuzzleSetup): Observable<Board> {
+    return id ? this.http.put<Board>(this.puzzle(sceneId, id), setup) : this.http.post<Board>(`${this.scene(sceneId)}/puzzles`, setup);
+  }
+  deletePuzzle(sceneId: string, id: string): Observable<Board> {
+    return this.http.delete<Board>(this.puzzle(sceneId, id));
+  }
+  attemptPuzzle(sceneId: string, id: string, attempt: { text: string } | { press: number }): Observable<Board> {
+    return this.http.post<Board>(`${this.puzzle(sceneId, id)}/attempt`, attempt);
+  }
+  advancePuzzle(sceneId: string, id: string, step: 'solve' | 'hint' | 'reset'): Observable<Board> {
+    return this.http.post<Board>(`${this.puzzle(sceneId, id)}/${step}`, null);
+  }
+  showPuzzle(sceneId: string, id: string, shown: boolean): Observable<Board> {
+    return this.http.put<Board>(`${this.puzzle(sceneId, id)}/shown`, { shown });
+  }
+
+  setPlayerView(sceneId: string, view: PlayerView): Observable<Board> {
+    return this.http.put<Board>(`${this.scene(sceneId)}/player-view`, view);
+  }
+  setHandout(sceneId: string, handout: Handout): Observable<Board> {
+    return this.http.put<Board>(`${this.scene(sceneId)}/handout`, handout);
+  }
+  clearHandout(sceneId: string): Observable<Board> {
+    return this.http.delete<Board>(`${this.scene(sceneId)}/handout`);
+  }
+
   setConditions(sceneId: string, tokenId: string, conditions: string[]): Observable<Board> {
     return this.http.put<Board>(`${this.token(sceneId, tokenId)}/conditions`, { conditions });
   }
@@ -162,6 +189,21 @@ export class Api {
   }
   checkSheet(campaignId: string, request: CharacterRequest): Observable<SheetCheck> {
     return this.http.post<SheetCheck>(`/api/v1/campaigns/${campaignId}/characters/check`, request);
+  }
+  addItem(characterId: string, itemId: string, quantity: number): Observable<Character> {
+    return this.http.post<Character>(`/api/v1/characters/${characterId}/inventory`, { itemId, quantity });
+  }
+  changeItem(characterId: string, { key, quantity, equipped, attuned, notes }: InventoryEntry): Observable<Character> {
+    return this.http.put<Character>(`/api/v1/characters/${characterId}/inventory/${key}`, { quantity, equipped, attuned, notes });
+  }
+  removeItem(characterId: string, key: string): Observable<Character> {
+    return this.http.delete<Character>(`/api/v1/characters/${characterId}/inventory/${key}`);
+  }
+  giveItem(characterId: string, key: string, to: string, quantity: number): Observable<Character> {
+    return this.http.post<Character>(`/api/v1/characters/${characterId}/inventory/${key}/give`, { characterId: to, quantity });
+  }
+  setCoins(characterId: string, coins: Coins): Observable<Character> {
+    return this.http.put<Character>(`/api/v1/characters/${characterId}/coins`, coins);
   }
   features(id: string): Observable<Feature[]> {
     return this.http.get<Feature[]>(`/api/v1/characters/${id}/features`);
@@ -223,6 +265,10 @@ export class Api {
   turnAction(sceneId: string, tokenId: string, action: TurnAction): Observable<Board> {
     return this.http.post<Board>(`${this.token(sceneId, tokenId)}/turn-action`, { action });
   }
+  /** targetId null usa em si; amount é a soma dos dados de cura. */
+  useItem(sceneId: string, tokenId: string, key: string, targetId: string | null, amount: number | null): Observable<Board> {
+    return this.http.post<Board>(`${this.token(sceneId, tokenId)}/items`, { key, targetId, amount });
+  }
   deathSave(sceneId: string, tokenId: string, d20: number): Observable<Board> {
     return this.http.post<Board>(`${this.token(sceneId, tokenId)}/death-save`, { d20 });
   }
@@ -247,6 +293,9 @@ export class Api {
   }
   weapons(): Observable<Weapon[]> {
     return this.http.get<Weapon[]>('/api/v1/compendium/weapons');
+  }
+  items(): Observable<Item[]> {
+    return this.http.get<Item[]>('/api/v1/compendium/items');
   }
   book(): Observable<Section[]> {
     return this.http.get<Section[]>('/api/v1/compendium/book');
@@ -277,6 +326,9 @@ export class Api {
   private scene(id: string): string {
     return `/api/v1/scenes/${id}`;
   }
+  private puzzle(sceneId: string, id: string): string {
+    return `${this.scene(sceneId)}/puzzles/${id}`;
+  }
   private token(sceneId: string, tokenId: string): string {
     return `${this.scene(sceneId)}/tokens/${tokenId}`;
   }
@@ -284,7 +336,13 @@ export class Api {
 
 export const assetUrl = (id: string): string => `/api/v1/assets/${id}`;
 
+/** As regras recusaram antes de o comando ser enviado; a mensagem já é para o Mestre. */
+export class Refusal extends Error {}
+
 export function errorMessage(e: unknown): string {
+  if (e instanceof Refusal) {
+    return e.message;
+  }
   if (e instanceof HttpErrorResponse) {
     if (e.error?.detail) {
       return e.error.detail;

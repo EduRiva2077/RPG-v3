@@ -10,6 +10,7 @@ import com.tebm.v3.action.ActionDtos.SlotsRequest;
 import com.tebm.v3.action.ActionDtos.SpellPreview;
 import com.tebm.v3.action.ActionDtos.SpellRequest;
 import com.tebm.v3.action.ActionDtos.TurnActionRequest;
+import com.tebm.v3.action.ActionDtos.UseItemRequest;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.board.BoardService;
 import jakarta.validation.Valid;
@@ -30,9 +31,11 @@ public class ActionController {
 
     private final ActionService service;
     private final PowerService powers;
+    private final ItemUseService items;
     private final BoardService boards;
 
-    public ActionController(ActionService service, PowerService powers, BoardService boards) {
+    public ActionController(ActionService service, PowerService powers, ItemUseService items, BoardService boards) {
+        this.items = items;
         this.powers = powers;
         this.service = service;
         this.boards = boards;
@@ -69,6 +72,12 @@ public class ActionController {
     @PostMapping("/tokens/{tokenId}/powers")
     public BoardResponse usePower(@PathVariable UUID sceneId, @PathVariable UUID tokenId, @Valid @RequestBody PowerRequest request) {
         powers.use(sceneId, tokenId, request);
+        return boards.get(sceneId);
+    }
+
+    @PostMapping("/tokens/{tokenId}/items")
+    public BoardResponse useItem(@PathVariable UUID sceneId, @PathVariable UUID tokenId, @Valid @RequestBody UseItemRequest request) {
+        items.use(sceneId, tokenId, request);
         return boards.get(sceneId);
     }
 

@@ -147,8 +147,14 @@ describe('BoardComponent em 3D', () => {
     if (!fixture.componentInstance.solid()) {
       pending('Este navegador não tem WebGL.');
     }
-    await new Promise((r) => setTimeout(r, 300));
-    const box = disc()!;
+    // A câmera assentou quando as leituras seguidas concordam; o tempo depende da máquina.
+    let box = disc()!;
+    for (let i = 0, still = 0; i < 60 && still < 3; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const next = disc()!;
+      still = next.x === box.x && next.y === box.y ? still + 1 : 0;
+      box = next;
+    }
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     const fire = (type: string, px: number, py: number) => {
       host.querySelector('canvas')!.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: px, clientY: py, bubbles: true }));
@@ -161,7 +167,7 @@ describe('BoardComponent em 3D', () => {
     expect(drops.length).toBe(1);
     expect(drops[0].x).toBeGreaterThan(6);
     expect(drops[0].y).toBeCloseTo(3.75, 1);
-  });
+  }, 20000);
 
   it('encena o golpe uma vez e só mostra o dano quando ele chega', async () => {
     TestBed.inject(BoardView).solid.set(true);
@@ -195,8 +201,10 @@ describe('BoardComponent em 3D', () => {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       expect(host.querySelector('.float')).toBeNull();
     }
-    await new Promise((r) => setTimeout(r, 1100));
-    fixture.detectChanges();
+    for (let i = 0; i < 80 && !host.querySelector('.float'); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      fixture.detectChanges();
+    }
     expect(host.querySelector('.float')?.textContent).toContain('8');
-  });
+  }, 20000);
 });

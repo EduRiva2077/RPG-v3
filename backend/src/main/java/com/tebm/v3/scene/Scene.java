@@ -4,6 +4,7 @@ import java.util.stream.Stream;
 import java.util.List;
 import jakarta.persistence.Converter;
 import com.tebm.v3.common.JsonColumn;
+import com.tebm.v3.puzzle.Puzzle;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -73,6 +74,19 @@ public class Scene {
     @Convert(converter = Props.class)
     @Column(nullable = false, columnDefinition = "text")
     private List<Prop> props = List.of();
+
+    @Convert(converter = Puzzles.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<Puzzle> puzzles = List.of();
+
+    @Convert(converter = View.class)
+    @Column(name = "player_view", columnDefinition = "text")
+    private PlayerView playerView;
+
+    /** null quando não há nada à mostra. */
+    @Convert(converter = Card.class)
+    @Column(columnDefinition = "text")
+    private Handout handout;
 
     /** Última entrega de XP, para poder ser desfeita; null quando não há. */
     @Column(name = "last_award", columnDefinition = "text")
@@ -175,6 +189,30 @@ public class Scene {
         return props;
     }
 
+    public List<Puzzle> getPuzzles() {
+        return puzzles;
+    }
+
+    public void setPuzzles(List<Puzzle> puzzles) {
+        this.puzzles = List.copyOf(puzzles);
+    }
+
+    public PlayerView getPlayerView() {
+        return playerView == null ? PlayerView.DEFAULT : playerView;
+    }
+
+    void setPlayerView(PlayerView playerView) {
+        this.playerView = playerView;
+    }
+
+    public Handout getHandout() {
+        return handout;
+    }
+
+    void setHandout(Handout handout) {
+        this.handout = handout;
+    }
+
     public String getLastAward() {
         return lastAward;
     }
@@ -187,6 +225,44 @@ public class Scene {
     static class Props extends JsonColumn<List<Prop>> {
         Props() {
             super(new TypeReference<>() { });
+        }
+    }
+
+    @Converter
+    static class Puzzles extends JsonColumn<List<Puzzle>> {
+        Puzzles() {
+            super(new TypeReference<>() { });
+        }
+    }
+
+    @Converter
+    static class View extends Optional<PlayerView> {
+        View() {
+            super(new TypeReference<>() { });
+        }
+    }
+
+    @Converter
+    static class Card extends Optional<Handout> {
+        Card() {
+            super(new TypeReference<>() { });
+        }
+    }
+
+    /** Coluna que pode ser nula. */
+    private abstract static class Optional<T> extends JsonColumn<T> {
+        Optional(TypeReference<T> type) {
+            super(type);
+        }
+
+        @Override
+        public String convertToDatabaseColumn(T value) {
+            return value == null ? null : super.convertToDatabaseColumn(value);
+        }
+
+        @Override
+        public T convertToEntityAttribute(String value) {
+            return value == null ? null : super.convertToEntityAttribute(value);
         }
     }
 

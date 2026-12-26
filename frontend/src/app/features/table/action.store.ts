@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subject, catchError, of, switchMap, throttleTime } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import {
-  ActionOptions, Attack, AttackPreview, AttackRequest, AttackResponse, AttackRoll, Cover, Power, PowerPreview, PowerRequest, RollMode, Spell,
+  ActionOptions, Attack, AttackPreview, AttackRequest, AttackResponse, AttackRoll, Cover, Item, Power, PowerPreview, PowerRequest, RollMode, Spell,
   SpellPreview,
   SpellRequest, Token,
 } from '../../core/models';
@@ -26,6 +26,8 @@ export class ActionStore {
   readonly attackIndex = signal<number | null>(null);
   readonly spell = signal<Spell | null>(null);
   readonly power = signal<Power | null>(null);
+  /** Poção, pergaminho ou outro item que se gasta; vai para quem estiver em targetId ou, sem alvo, para quem usa. */
+  readonly item = signal<{ key: string; item: Item } | null>(null);
   /** Quanto gastar dos usos, nos poderes que deixam escolher. */
   readonly powerCost = signal(1);
   readonly slotLevel = signal<number | null>(null);
@@ -55,7 +57,7 @@ export class ActionStore {
   /** O golpe acertou e traz um efeito a resolver no mesmo alvo. */
   readonly followUp = signal<{ power: Power; targetId: string } | null>(null);
 
-  readonly chosen = computed(() => this.attackIndex() !== null || this.spell() !== null || this.power() !== null);
+  readonly chosen = computed(() => this.attackIndex() !== null || this.spell() !== null || this.power() !== null || this.item() !== null);
   /** Ataque (arma ou magia com jogada de ataque) tem um alvo; as outras magias têm área ou uma lista de alvos. */
   readonly isAttack = computed(() => this.attackIndex() !== null || !!this.spell()?.attackRoll);
   readonly hasArea = computed(() => !!this.spell()?.shape && !!this.spell()?.sizeM && !this.isAttack());
@@ -68,7 +70,7 @@ export class ActionStore {
     if (!this.open()) {
       return [];
     }
-    return this.power() ? this.targetIds() : this.isAttack() ? [this.targetId()].filter((id): id is string => !!id) : this.affected().map((t) => t.tokenId);
+    return this.power() ? this.targetIds() : this.isAttack() || this.item() ? [this.targetId()].filter((id): id is string => !!id) : this.affected().map((t) => t.tokenId);
   });
 
   constructor() {
@@ -140,6 +142,7 @@ export class ActionStore {
     this.attackIndex.set(null);
     this.spell.set(null);
     this.power.set(null);
+    this.item.set(null);
     this.ignoreDefenses.set(false);
     this.slotLevel.set(null);
     this.spendSlot.set(true);
@@ -173,6 +176,20 @@ export class ActionStore {
     this.refresh();
   }
 
+  chooseItem(entry: { key: string; item: Item }): void {
+    this.clear();
+    this.outcome.set('');
+    this.item.set(entry);
+  }
+
+  useItem(amount: number | null): void {
+    const [actor, key, target] = [this.actorId, this.item()!.key, this.targetId()];
+    this.table.run((api, scene) => api.useItem(scene, actor, key, target, amount), (b) => {
+      this.clear();
+      this.outcome.set(b.chronicle[0]?.message ?? '');
+    });
+  }
+
   applyFollowUp(): void {
     const next = this.followUp();
     if (next) {
@@ -203,7 +220,9 @@ export class ActionStore {
   }
 
   aim(at: Aim): void {
-    if (this.power()?.targets === 'ONE') {
+    if (this.item()) {
+      this.targetId.set(at.tokenId === this.actorId ? null : at.tokenId);
+    } else if (this.power()?.targets === 'ONE') {
       if (at.tokenId) {
         this.targetIds.set([at.tokenId]);
         this.refresh();
@@ -315,6 +334,9 @@ export class ActionStore {
   }
 
   private refresh(): void {
+    if (this.item()) {
+      return; // não tem prévia: a única escolha é em quem usar
+    }
     if (this.power()) {
       this.queries.next({ power: this.powerRequest() });
     } else if (this.isAttack()) {
