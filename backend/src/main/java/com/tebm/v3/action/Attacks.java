@@ -76,7 +76,7 @@ public class Attacks {
     }
 
     public List<AttackOption> of(PlayerCharacter character) {
-        CharacterSheet s = character.getSheet();
+        CharacterSheet s = character.outfit();
         int level = character.getLevel();
         AbilityScores abilities = s.abilities();
         int proficiency = CharacterRules.proficiency(s, level);

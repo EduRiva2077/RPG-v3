@@ -7,6 +7,7 @@ import com.tebm.v3.homebrew.HomebrewDtos.HomebrewResponse;
 import com.tebm.v3.homebrew.HomebrewDtos.PowerRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.SpellRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.WeaponRequest;
+import com.tebm.v3.item.Item;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** A forja da campanha: armas, magias e ataques criados pelo Mestre. */
+/** A forja da campanha: armas, magias, itens, raças, classes e tudo mais criado pelo Mestre. */
 @RestController
 @RequestMapping("/api/v1/campaigns/{campaignId}/homebrew")
 public class HomebrewController {
@@ -78,6 +79,61 @@ public class HomebrewController {
 
     @PutMapping("/powers/{id}")
     public CustomPower editPower(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody PowerRequest request) {
+        return arsenal.save(campaignId, id, request);
+    }
+
+    @PostMapping("/items")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Item createItem(@PathVariable UUID campaignId, @Valid @RequestBody Item request) {
+        return arsenal.save(campaignId, null, request);
+    }
+
+    @PutMapping("/items/{id}")
+    public Item editItem(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody Item request) {
+        return arsenal.save(campaignId, id, request);
+    }
+
+    @PostMapping("/races")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CustomRace createRace(@PathVariable UUID campaignId, @Valid @RequestBody CustomRace request) {
+        return arsenal.save(campaignId, null, request);
+    }
+
+    @PutMapping("/races/{id}")
+    public CustomRace editRace(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody CustomRace request) {
+        return arsenal.save(campaignId, id, request);
+    }
+
+    @PostMapping("/classes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CustomClass createClass(@PathVariable UUID campaignId, @Valid @RequestBody CustomClass request) {
+        return arsenal.save(campaignId, null, request);
+    }
+
+    @PutMapping("/classes/{id}")
+    public CustomClass editClass(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody CustomClass request) {
+        return arsenal.save(campaignId, id, request);
+    }
+
+    @PostMapping("/subclasses")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CustomSubclass createSubclass(@PathVariable UUID campaignId, @Valid @RequestBody CustomSubclass request) {
+        return arsenal.save(campaignId, null, request);
+    }
+
+    @PutMapping("/subclasses/{id}")
+    public CustomSubclass editSubclass(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody CustomSubclass request) {
+        return arsenal.save(campaignId, id, request);
+    }
+
+    @PostMapping("/backgrounds")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CustomBackground createBackground(@PathVariable UUID campaignId, @Valid @RequestBody CustomBackground request) {
+        return arsenal.save(campaignId, null, request);
+    }
+
+    @PutMapping("/backgrounds/{id}")
+    public CustomBackground editBackground(@PathVariable UUID campaignId, @PathVariable UUID id, @Valid @RequestBody CustomBackground request) {
         return arsenal.save(campaignId, id, request);
     }
 

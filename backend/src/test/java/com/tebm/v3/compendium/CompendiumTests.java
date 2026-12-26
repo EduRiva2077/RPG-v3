@@ -17,6 +17,23 @@ class CompendiumTests {
     private static final Compendium BOOKS = new Compendium(Path.of("../docs/rules"));
 
     @Test
+    void readsGearAndMagicItems() {
+        assertThat(BOOKS.items()).hasSizeGreaterThan(450);
+        assertThat(BOOKS.findItem("item-cota-de-malha").weightKg()).isEqualTo(27.5);
+        assertThat(BOOKS.findItem("item-corda-de-seda-15-metros").price()).isEqualTo("10 po");
+        assertThat(BOOKS.findItem("item-manto-de-protecao")).satisfies(i -> {
+            assertThat(i.armorClassBonus()).isEqualTo(1);
+            assertThat(i.saveBonus()).isEqualTo(1);
+            assertThat(i.attunement()).isTrue();
+        });
+        assertThat(BOOKS.findItem("item-braceletes-de-defesa").armorClassBonus()).isZero(); // tem condição: fica na descrição
+        assertThat(BOOKS.findItem("item-manoplas-de-forca-do-ogro").minimumAbilities()).containsEntry("FOR", 19);
+        assertThat(BOOKS.findItem("item-cinturao-de-forca-do-gigante-do-fogo").minimumAbilities()).containsEntry("FOR", 25);
+        assertThat(BOOKS.findItem("item-pocao-de-cura-maior").healDice()).isEqualTo("4d4");
+        assertThat(BOOKS.findItem("item-amuleto-de-protecao-contra-deteccao-e-localizacao")).isNotNull();
+    }
+
+    @Test
     void readsEverySpellWithItsMechanics() {
         assertThat(BOOKS.spells()).hasSize(361).allSatisfy(s -> {
             assertThat(s.castingTime()).isNotBlank();

@@ -3,6 +3,7 @@ package com.tebm.v3.homebrew;
 import com.tebm.v3.action.Economy;
 import com.tebm.v3.compendium.Spell;
 import com.tebm.v3.compendium.Weapon;
+import com.tebm.v3.item.Item;
 import com.tebm.v3.power.Pool;
 import com.tebm.v3.power.Power;
 import com.tebm.v3.token.ActiveEffect;
@@ -28,7 +29,8 @@ public final class HomebrewDtos {
     }
 
     public record HomebrewResponse(List<Weapon> weapons, List<Spell> spells, List<CustomAttack> attacks,
-                                   List<CustomPower> powers) {
+                                   List<CustomPower> powers, List<Item> items, List<CustomRace> races, List<CustomClass> classes,
+                                   List<CustomSubclass> subclasses, List<CustomBackground> backgrounds) {
     }
 
     public record WeaponRequest(

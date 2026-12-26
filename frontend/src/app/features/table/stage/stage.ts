@@ -5,9 +5,10 @@ import {
   TextureLoader, Vector2, Vector3, WebGLRenderer, ACESFilmicToneMapping, DoubleSide, AdditiveBlending,
 } from 'three';
 import { CellTest } from '../../../core/cells';
-import { Appearance, Area, BoardToken, Cue, Prop, Terrain, TokenKind } from '../../../core/models';
+import { Appearance, Area, BoardToken, Cue, PlayerView, Prop, Terrain, TokenKind } from '../../../core/models';
 import { Act, place, pose } from './acting';
 import { areaShape } from './area';
+import { Director, Pose } from './director';
 import { Effects, Struck } from './effects';
 import { FIGURE_SIDE, figure } from './figures';
 import { Cells, SQUARE_M, WALL_M, dots, wallGeometry, wallMaterial } from './ground';
@@ -55,6 +56,10 @@ const TILT = 0.7;
 const MAX_TILT = 1.22;
 const MAX_LIGHTS = 8;
 const AMBIENT_MS = 70;
+/** Balanço lento da câmera: 30 quadros por segundo bastam. */
+const DRIFT_MS = 26;
+/** Quem mexeu na câmera da tela dos jogadores fica com ela por este tempo. */
+const HANDS_S = 20;
 const DOWN = new Vector3(0, -1, 0);
 
 interface Piece {
@@ -123,11 +128,21 @@ export class Stage {
   private framed = { distance: 40, width: 1, height: 1 };
   private free: FreeArea = { top: 0, right: 0, bottom: 0, left: 0 };
   private touched = false;
+  private touchedAt = 0;
+  private full: Pose = { x: 0, z: 0, distance: 40, azimuth: 0, tilt: TILT };
+  /** Só na tela dos jogadores: a câmera se dirige sozinha. */
+  private view: PlayerView | null = null;
+  private readonly director = new Director();
+  private activeId: string | null = null;
+  private opened = false;
+  private filming: 'still' | 'glide' | 'drift' = 'still';
 
   private frame = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private last = 0;
   private slow = 0;
+  /** Nem com tudo no mínimo a placa acompanha: a câmera só se move quando precisa. */
+  private weak = false;
   private ratio = Math.min(1.5, devicePixelRatio || 1);
   private closed = false;
 
@@ -174,6 +189,7 @@ export class Stage {
     const fresh = !this.ground || this.ground.widthM !== g.widthM || this.ground.heightM !== g.heightM;
     this.ground = g;
     if (fresh) {
+      this.opened = false; // outra cena: a câmera corta, não atravessa de um mapa ao outro
       this.cells.dispose();
       this.cells = new Cells(Math.ceil(g.widthM / SQUARE_M - 0.001), Math.ceil(g.heightM / SQUARE_M - 0.001));
       this.propMaterial.dispose();
@@ -294,6 +310,7 @@ export class Stage {
 
   setTokens(tokens: BoardToken[], marks: Marks, looks: Record<string, Appearance> = {}): void {
     const seen = new Set(tokens.map((t) => t.id));
+    this.activeId = marks.activeId;
     for (const [id, piece] of this.pieces) {
       if (!seen.has(id)) {
         this.scene.remove(piece.root);
@@ -493,6 +510,7 @@ export class Stage {
       hand = from.clone().add(side).addScaledVector(way, 0.4 * scale).setY((cue.kind === 'RANGED' ? 1.05 : actor.tip ?? 1) * scale);
     }
     this.effects.play(cue, from, hand, struck, when);
+    this.director.cue([...(cue.actorId ? [cue.actorId] : []), ...cue.targets.map((t) => t.tokenId)], now);
     this.redraw(true);
   }
 
@@ -619,7 +637,9 @@ export class Stage {
       return;
     }
     const { width, height } = this.framed;
-    const [kept, keptDistance] = [this.target.clone(), this.distance];
+    const kept = this.pose();
+    this.azimuth = 0;
+    this.tilt = TILT;
     const cx = (this.free.left + width - this.free.right) / 2;
     const cy = (this.free.top + height - this.free.bottom) / 2;
     this.camera.setViewOffset(width, height, width / 2 - cx, height / 2 - cy, width, height);
@@ -641,11 +661,60 @@ export class Stage {
         (box.bottom - box.top) / Math.max(80, height - this.free.top - this.free.bottom));
     }
     this.framed.distance = this.distance;
-    if (this.touched) {
-      this.target.copy(kept);
-      this.distance = keptDistance;
+    this.full = this.pose();
+    if (this.touched || (this.view && this.opened)) {
+      this.stand(kept);
     }
     this.aim();
+  }
+
+  /** O ângulo de agora, para mandar à tela dos jogadores. */
+  pose(): Pose {
+    return { x: this.target.x, z: this.target.z, distance: this.distance, azimuth: this.azimuth, tilt: this.tilt };
+  }
+
+  private stand(p: Pose): void {
+    this.target.set(p.x, 0, p.z);
+    this.distance = p.distance;
+    this.azimuth = p.azimuth;
+    this.tilt = p.tilt;
+  }
+
+  /** null devolve a câmera a quem está com o mouse. */
+  direct(view: PlayerView | null): void {
+    this.view = view;
+    this.touched = false;
+    this.redraw();
+  }
+
+  /** Leva a câmera na direção do plano escolhido. 'glide' ainda está chegando; 'drift' só balança. */
+  private film(dt: number, now: number): 'still' | 'glide' | 'drift' {
+    const view = this.view;
+    if (!view || !this.ground || this.framed.width < 2 || (this.touched && now - this.touchedAt < HANDS_S)) {
+      return 'still';
+    }
+    this.touched = false;
+    const still = this.calm || this.weak;
+    const { width, height } = this.framed;
+    // Espaço livre de barras: o raio pedido precisa caber na menor dimensão dele.
+    const room = Math.min((height - this.free.top - this.free.bottom) / height, (width - this.free.left - this.free.right) / height);
+    const goal = this.director.frame({
+      view, activeId: this.activeId, full: this.full, reach: (radius) => radius / Math.tan((FOV * Math.PI) / 360) / Math.max(0.2, room),
+      subjects: [...this.pieces.values()].map(({ token }) => token),
+    }, now, still);
+    goal.azimuth = this.azimuth + wrap(goal.azimuth - this.azimuth);
+    const step = this.calm || !this.opened ? 1 : 1 - Math.exp(-dt * 1.5);
+    this.opened = true;
+    const from = this.pose();
+    const ease = (a: number, b: number) => a + (b - a) * step;
+    this.stand({
+      x: ease(from.x, goal.x), z: ease(from.z, goal.z), distance: ease(from.distance, goal.distance),
+      azimuth: ease(from.azimuth, goal.azimuth), tilt: ease(from.tilt, goal.tilt),
+    });
+    this.aim();
+    const gap = Math.hypot(goal.x - this.target.x, goal.z - this.target.z) / this.distance + Math.abs(goal.distance / this.distance - 1)
+      + Math.abs(goal.azimuth - this.azimuth) + Math.abs(goal.tilt - this.tilt);
+    return gap > 0.06 ? 'glide' : !still && view.mode === 'AUTO' ? 'drift' : gap > 0.002 ? 'glide' : 'still';
   }
 
   private aim(): void {
@@ -686,6 +755,7 @@ export class Stage {
 
   private touch(): void {
     this.touched = true;
+    this.touchedAt = performance.now() / 1000;
     this.aim();
     this.redraw();
   }
@@ -757,15 +827,22 @@ export class Stage {
     const dt = Math.min(0.05, passed / 1000);
     this.last = now;
     const busy = this.animate(dt, now / 1000);
+    // Já deslizando, conta o tempo inteiro: com poucos quadros por segundo a câmera chega junto, sem se arrastar.
+    const camera = this.film(this.filming === 'glide' ? Math.min(0.3, passed / 1000) : dt, now / 1000);
+    this.filming = camera;
     const start = performance.now();
     this.renderer.render(this.scene, this.camera);
     this.onFrame();
-    this.adapt(busy ? passed : 0, performance.now() - start);
+    this.adapt(busy || camera === 'glide' ? passed : 0, performance.now() - start);
     if (busy) {
       this.redraw(true);
+    } else if (camera === 'glide') {
+      this.redraw();
+    } else if (camera === 'drift' && !document.hidden) {
+      this.timer = setTimeout(() => this.redraw(), DRIFT_MS);
     } else if (!this.calm && !document.hidden && this.alive()) {
       this.timer = setTimeout(() => this.redraw(), AMBIENT_MS);
-    } else if (this.alive()) {
+    } else if (this.alive() || this.view) {
       this.timer = setTimeout(() => this.redraw(), 1000);
     }
   }
@@ -858,6 +935,8 @@ export class Stage {
     } else if (this.moon.castShadow) {
       this.moon.castShadow = false;
       this.redraw();
+    } else {
+      this.weak = true;
     }
   }
 

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RECOVERY, damageText, spellLevel } from '../../core/compendium';
-import { Attack, Cover, DamagePart, Pool, PowerCost, PowerOption, RollMode, Spell, Token, TurnAction } from '../../core/models';
+import { Attack, Cover, DamagePart, Item, Pool, PowerCost, PowerOption, RollMode, Spell, Token, TurnAction } from '../../core/models';
 import { ActionStore } from './action.store';
 import { TableStore } from './table.store';
 
@@ -9,6 +9,16 @@ const COSTS: Record<PowerCost, string> = { FREE: 'Livre', ACTION: 'Ação', BONU
 const FACTORS: Record<number, string> = { 0: 'imune', 0.5: 'metade', 2: 'dobro' };
 
 const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem', DISADVANTAGE: 'Desvantagem' };
+
+const IN_COMBAT: { id: TurnAction; label: string; hint: string }[] = [
+  { id: 'DASH', label: 'Disparada', hint: 'Dobra o deslocamento neste turno' },
+  { id: 'DODGE', label: 'Esquivar', hint: 'Ataques contra ele têm desvantagem até o próximo turno' },
+  { id: 'DISENGAGE', label: 'Desengajar', hint: 'Afastar-se não provoca ataques de oportunidade' },
+];
+const EXTRA = { id: 'EXTRA_ACTION' as TurnAction, label: 'Liberar outra ação', hint: 'Surto de Ação, Velocidade e o que mais o Mestre permitir' };
+const RESTS: typeof IN_COMBAT = [
+  { id: 'SHORT_REST', label: 'Descanso curto', hint: 'Pelo menos 1 hora' }, { id: 'LONG_REST', label: 'Descanso longo', hint: 'Pelo menos 8 horas' },
+];
 
 /** Conduz uma ação: escolher, mirar no mapa, digitar os dados físicos e aplicar. */
 @Component({
@@ -68,6 +78,15 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
             }
           </ul>
         }
+        @if (o.items.length) {
+          <h3>Itens</h3>
+          <ul class="list">
+            @for (x of o.items; track x.key) {
+              <li><button type="button" [disabled]="!!x.blocked" (click)="a.chooseItem(x)">
+                <strong>{{ x.item.name }}{{ x.quantity > 1 ? ' ×' + x.quantity : '' }}</strong><span class="muted">{{ x.blocked ?? cures(x.item) }}</span></button></li>
+            }
+          </ul>
+        }
         @if (token().slots.length) {
           <h3>Espaços de magia</h3>
           <ul class="slots">
@@ -94,23 +113,29 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
         }
         <h3>Outras ações</h3>
         <div class="row">
-          @if (table.inCombat()) {
-            <button type="button" class="btn" [disabled]="table.busy()" (click)="act('DASH')">Disparada</button>
-            <button type="button" class="btn" [disabled]="table.busy()" (click)="act('DODGE')">Esquivar</button>
-            <button type="button" class="btn" [disabled]="table.busy()" (click)="act('DISENGAGE')">Desengajar</button>
-            @if (o.turn?.actionUsed) {
-              <button type="button" class="btn" title="Surto de Ação, Velocidade e o que mais o Mestre permitir" [disabled]="table.busy()" (click)="act('EXTRA_ACTION')">Liberar outra ação</button>
-            }
-          } @else {
-            <button type="button" class="btn" [disabled]="table.busy()" (click)="act('SHORT_REST')">Descanso curto</button>
-            <button type="button" class="btn" [disabled]="table.busy()" (click)="act('LONG_REST')">Descanso longo</button>
+          @for (m of maneuvers(); track m.id) {
+            <button type="button" class="btn" [title]="o.refusals[m.id] ?? m.hint" [disabled]="table.busy() || !!o.refusals[m.id]" (click)="act(m.id)">{{ m.label }}</button>
           }
         </div>
+        @for (r of refusals(); track r) { <p class="muted">{{ r }}.</p> }
       } @else { <p class="muted">Carregando ações…</p> }
     } @else {
       <button type="button" class="btn quiet back" (click)="a.clear()">← Outras ações</button>
-      <h3 class="title">{{ a.attack()?.name ?? a.spell()?.name ?? a.power()?.name }}</h3>
+      <h3 class="title">{{ a.attack()?.name ?? a.spell()?.name ?? a.power()?.name ?? a.item()?.item?.name }}</h3>
 
+      @if (a.item(); as x) {
+        <p class="versus">Em <strong>{{ targetName() ?? token().name }}</strong></p>
+        <p class="hint">Clique em quem está ao lado para usar nele.</p>
+        <form class="dice" (submit)="$event.preventDefault(); useItem()">
+          @if (x.item.healDice) {
+            <label class="field"><span>Role {{ x.item.healDice }} e some os dados</span>
+              <input type="number" name="heal" min="1" max="999" inputmode="numeric" [ngModel]="damage()" (ngModelChange)="damage.set($event)" /></label>
+          }
+          <button class="btn primary" [disabled]="table.busy() || (!!x.item.healDice && !damage())">Usar</button>
+        </form>
+        @if (x.item.healBonus) { <p class="muted">Cura. O sistema {{ x.item.healDice ? 'soma ' + signed(x.item.healBonus) : 'aplica ' + x.item.healBonus }}.</p> }
+        <p class="text">{{ x.item.description }}</p>
+      } @else {
       @if (a.spell(); as s) {
         <p class="muted">{{ level(s.level) }}. {{ s.castingTime }}. Alcance {{ s.range }}. {{ s.duration }}.</p>
         @if (s.level > 0 && token().slots.length && !a.roll()) {
@@ -264,6 +289,7 @@ const MODES: Record<RollMode, string> = { NORMAL: 'Normal', ADVANTAGE: 'Vantagem
         }
       }
       @if (a.spell(); as s) { <p class="text">{{ s.description }}</p> }
+      }
     }
   `,
   styles: `
@@ -374,6 +400,10 @@ export class ActionPanelComponent {
       return { ...g, blocked: g.items.length > 1 && reasons.size === 1 ? g.items[0].option.blocked : null };
     });
   });
+  readonly maneuvers = computed(() => !this.table.inCombat() ? RESTS : this.a.options()?.turn?.actionUsed ? [...IN_COMBAT, EXTRA] : IN_COMBAT);
+  /** Os motivos das manobras apagadas, cada um uma vez. */
+  readonly refusals = computed(() =>
+    [...new Set(this.maneuvers().map((m) => this.a.options()?.refusals[m.id]).filter((r): r is string => !!r))]);
   readonly targetName = computed(() => this.table.board()?.tokens.find((t) => t.id === this.a.targetId())?.name);
   readonly ready = computed(() => {
     const p = this.a.spellPreview();
@@ -412,6 +442,16 @@ export class ActionPanelComponent {
     if (this.ready()) {
       this.a.cast(this.saves(), this.damage());
     }
+  }
+
+  useItem(): void {
+    if (!this.a.item()!.item.healDice || this.damage()) {
+      this.a.useItem(this.damage());
+    }
+  }
+
+  cures(i: Item): string {
+    return i.healDice ? `Cura ${i.healDice}${i.healBonus ? this.signed(i.healBonus) : ''}` : i.healBonus ? `Cura ${i.healBonus}` : 'Gasta ao usar';
   }
 
   optional(parts: DamagePart[]): DamagePart[] {

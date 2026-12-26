@@ -16,6 +16,8 @@ import com.tebm.v3.homebrew.HomebrewDtos.HomebrewResponse;
 import com.tebm.v3.homebrew.HomebrewDtos.PowerRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.SpellRequest;
 import com.tebm.v3.homebrew.HomebrewDtos.WeaponRequest;
+import com.tebm.v3.item.Item;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,8 +34,11 @@ public class Arsenal {
     private final HomebrewRepository repository;
     private final CampaignService campaigns;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher events;
 
-    Arsenal(Compendium compendium, HomebrewRepository repository, CampaignService campaigns, ObjectMapper json) {
+    Arsenal(Compendium compendium, HomebrewRepository repository, CampaignService campaigns, ObjectMapper json,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.compendium = compendium;
         this.repository = repository;
         this.campaigns = campaigns;
@@ -59,6 +64,19 @@ public class Arsenal {
         return custom(id, Kind.POWER, CustomPower.class);
     }
 
+    public Item findItem(String id) {
+        Item item = compendium.findItem(id);
+        return item != null ? item : custom(id, Kind.ITEM, Item.class);
+    }
+
+    public CustomRace findRace(String id) {
+        return id == null ? null : custom(id, Kind.RACE, CustomRace.class);
+    }
+
+    public CustomClass findClass(String id) {
+        return id == null ? null : custom(id, Kind.CLASS, CustomClass.class);
+    }
+
     public Spell spell(String id) {
         Spell spell = findSpell(id);
         if (spell == null) {
@@ -70,7 +88,9 @@ public class Arsenal {
     public HomebrewResponse list(UUID campaignId) {
         List<Homebrew> all = repository.findByCampaignIdOrderByCreatedAt(campaignId);
         return new HomebrewResponse(of(all, Kind.WEAPON, Weapon.class), of(all, Kind.SPELL, Spell.class),
-                of(all, Kind.ATTACK, CustomAttack.class), of(all, Kind.POWER, CustomPower.class));
+                of(all, Kind.ATTACK, CustomAttack.class), of(all, Kind.POWER, CustomPower.class),
+                of(all, Kind.ITEM, Item.class), of(all, Kind.RACE, CustomRace.class), of(all, Kind.CLASS, CustomClass.class),
+                of(all, Kind.SUBCLASS, CustomSubclass.class), of(all, Kind.BACKGROUND, CustomBackground.class));
     }
 
     /** id null cria; senão troca o conteúdo e todas as fichas que usam passam a valer com o novo. */
@@ -148,6 +168,64 @@ public class Arsenal {
     }
 
     @Transactional
+    public Item save(UUID campaignId, UUID id, Item r) {
+        UUID key = key(id);
+        Item item = new Item(key.toString(), r.name(), r.type(), r.rarity(), r.attunement(), r.weightKg(), r.price(), r.armorClassBonus(),
+                r.saveBonus(), r.speedBonusM(), r.minimumAbilities(), r.defenses(), r.armor(), r.type() == Item.Type.ESCUDO,
+                r.type() == Item.Type.ARMA ? r.weaponId() : null, r.powerId(), r.consumable(), r.healDice(), r.healBonus(), r.description(), 0);
+        ForgeRules.check(item, list(campaignId));
+        if (item.weaponId() != null && findWeapon(item.weaponId()) == null) {
+            throw new RuleViolationException("A arma deste item não existe mais.");
+        }
+        return store(campaignId, id, key, Kind.ITEM, item);
+    }
+
+    @Transactional
+    public CustomRace save(UUID campaignId, UUID id, CustomRace r) {
+        UUID key = key(id);
+        CustomRace race = new CustomRace(key.toString(), r.name(), r.size(), r.speedM(), r.increases(), r.proficiencies(), r.weapons(),
+                r.defenses(), r.hitPointsPerLevel(), r.features(), r.description());
+        ForgeRules.check(race, list(campaignId));
+        return store(campaignId, id, key, Kind.RACE, race);
+    }
+
+    @Transactional
+    public CustomClass save(UUID campaignId, UUID id, CustomClass r) {
+        UUID key = key(id);
+        HomebrewResponse forge = list(campaignId);
+        CustomClass type = new CustomClass(key.toString(), r.name(), r.hitDie(), r.saves(), r.primary(), r.casting(), r.spellAbility(),
+                r.spellList(), r.prepares(), r.proficiencies(), r.weapons(), r.skillChoices(), r.extraAttacks(), r.features(), r.description());
+        ForgeRules.check(type, forge);
+        CustomClass before = id == null ? null : findClass(id.toString());
+        CustomClass saved = store(campaignId, id, key, Kind.CLASS, type);
+        if (before != null && !before.name().equals(type.name())) { // as subclasses seguem a classe pelo nome
+            forge.subclasses().stream().filter(s -> s.ofClass().equals(before.name())).forEach(s -> {
+                UUID own = UUID.fromString(s.id());
+                store(campaignId, own, own, Kind.SUBCLASS, new CustomSubclass(s.id(), s.name(), type.name(), s.proficiencies(), s.features(),
+                        s.description()));
+            });
+        }
+        return saved;
+    }
+
+    @Transactional
+    public CustomSubclass save(UUID campaignId, UUID id, CustomSubclass r) {
+        UUID key = key(id);
+        CustomSubclass subclass = new CustomSubclass(key.toString(), r.name(), r.ofClass(), r.proficiencies(), r.features(), r.description());
+        ForgeRules.check(subclass, list(campaignId));
+        return store(campaignId, id, key, Kind.SUBCLASS, subclass);
+    }
+
+    @Transactional
+    public CustomBackground save(UUID campaignId, UUID id, CustomBackground r) {
+        UUID key = key(id);
+        CustomBackground background = new CustomBackground(key.toString(), r.name(), r.skills(), r.tools(), r.feature(), r.description());
+        ForgeRules.check(background, list(campaignId));
+        return store(campaignId, id, key, Kind.BACKGROUND, background);
+    }
+
+    /** As fichas que usam o que foi apagado continuam com a cópia delas. */
+    @Transactional
     public void delete(UUID campaignId, UUID id) {
         repository.delete(require(campaignId, id));
     }
@@ -177,6 +255,9 @@ public class Arsenal {
                     throw new NotFoundException("Criação não encontrada nesta campanha.");
                 }
                 existing.setData(data);
+                if (kind.copied()) {
+                    events.publishEvent(new ForgeChanged(campaignId));
+                }
             }
             return value;
         } catch (JsonProcessingException e) {

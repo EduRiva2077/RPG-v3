@@ -40,6 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -74,7 +75,16 @@ public class ActionService {
     @Transactional(readOnly = true)
     public OptionsResponse options(UUID sceneId, UUID tokenId) {
         Token token = tokens.require(sceneId, tokenId);
-        TurnBudget budget = budget(scenes.require(sceneId), token);
+        Scene scene = scenes.require(sceneId);
+        TurnBudget budget = budget(scene, token);
+        PlayerCharacter character = attacks.characterOf(token);
+        Map<TurnAction, String> maneuvers = new EnumMap<>(TurnAction.class);
+        for (TurnAction action : TurnAction.values()) {
+            String reason = refusal(scene, token, budget, action);
+            if (reason != null) {
+                maneuvers.put(action, reason);
+            }
+        }
         List<AttackOption> options = attacks.of(token).stream().map(o -> o.blocked(budget.refusal(o))).toList();
         List<SpellOption> spells = token.getSpells().stream().map(arsenal::findSpell).filter(Objects::nonNull)
                 .map(s -> new SpellOption(s, spellRefusal(token, s, budget))).toList();
@@ -83,7 +93,8 @@ public class ActionService {
                 token.getTurnUse().bonusUsed(), token.getTurnUse().reactionUsed(), budget.kiMax() - token.getKiUsed(),
                 budget.kiMax()),
                 powers.of(token, attacks.characterOf(token)).stream().map(p -> new PowerOption(p,
-                        p.pool() == null ? 0 : token.resourceUsed(p.pool().id()), PowerService.refusal(token, p, p.cost(), budget))).toList(), powers.unlinked(token));
+                        p.pool() == null ? 0 : token.resourceUsed(p.pool().id()), PowerService.refusal(token, p, p.cost(), budget))).toList(), powers.unlinked(token),
+                maneuvers, ItemUseService.options(token, character, budget));
     }
 
     private TurnBudget budget(Scene scene, Token token) {
@@ -97,7 +108,7 @@ public class ActionService {
         }
         PlayerCharacter character = attacks.characterOf(token);
         String sheet = character == null ? null
-                : CharacterRules.spellRefusal(character.getSheet(), character.getLevel(), spell);
+                : CharacterRules.spellRefusal(character.outfit(), character.getLevel(), spell);
         return sheet != null ? sheet : budget.refusal(spell);
     }
 
@@ -326,15 +337,9 @@ public class ActionService {
     public void turnAction(UUID sceneId, UUID tokenId, TurnAction action) {
         Scene scene = scenes.require(sceneId);
         Token token = tokens.require(sceneId, tokenId);
-        String incapacity = AttackRules.incapacity(token);
-        if (action != TurnAction.LONG_REST && action != TurnAction.SHORT_REST && incapacity != null) {
-            throw new RuleViolationException(incapacity + ".");
-        }
         TurnBudget budget = budget(scene, token);
+        requireAllowed(refusal(scene, token, budget, action));
         boolean maneuver = action == TurnAction.DASH || action == TurnAction.DODGE || action == TurnAction.DISENGAGE;
-        if (maneuver) {
-            requireAllowed(budget.refusalForManeuver(action == TurnAction.DODGE));
-        }
         switch (action) {
             case DASH -> {
                 chronicle.record(scene, token.getName() + " usou Disparada.", token);
@@ -350,16 +355,10 @@ public class ActionService {
             }
             case STAND_UP -> standUp(scene, token);
             case LONG_REST -> {
-                if (scene.inCombat()) {
-                    throw new RuleViolationException("Não dá para descansar no meio do combate.");
-                }
                 chronicle.record(scene, token.getName() + " fez um descanso longo.", token);
                 token.longRest();
             }
             case SHORT_REST -> {
-                if (scene.inCombat()) {
-                    throw new RuleViolationException("Não dá para descansar no meio do combate.");
-                }
                 chronicle.record(scene, token.getName() + " fez um descanso curto.", token);
                 token.shortRest(powers.shortRestPools(token, attacks.characterOf(token)));
             }
@@ -374,19 +373,37 @@ public class ActionService {
         }
     }
 
-    /** Levantar-se custa metade do deslocamento e não é possível com deslocamento 0. */
-    private void standUp(Scene scene, Token token) {
+    /** Por que a ação não cabe agora; null quando cabe. A mesa usa isto para desligar o botão antes do clique. */
+    private static String refusal(Scene scene, Token token, TurnBudget budget, TurnAction action) {
+        if (action == TurnAction.LONG_REST || action == TurnAction.SHORT_REST) {
+            return scene.inCombat() ? "Não dá para descansar no meio do combate" : null;
+        }
+        String incapacity = AttackRules.incapacity(token);
+        if (incapacity != null) {
+            return incapacity;
+        }
+        return switch (action) {
+            case DASH, DODGE, DISENGAGE -> budget.refusalForManeuver(action == TurnAction.DODGE);
+            case STAND_UP -> standUpRefusal(scene, token);
+            default -> null;
+        };
+    }
+
+    private static String standUpRefusal(Scene scene, Token token) {
         if (!token.getConditions().contains(Condition.CAIDO)) {
-            throw new RuleViolationException(token.getName() + " não está caído.");
+            return token.getName() + " não está caído";
         }
         double cost = token.currentSpeedM() / 2;
-        if (token.getConditions().stream().anyMatch(Condition::preventsMovement) || token.currentSpeedM() == 0) {
-            throw new RuleViolationException(token.getName() + " não consegue se levantar com deslocamento 0.");
+        if (token.getConditions().stream().anyMatch(Condition::preventsMovement) || cost == 0) {
+            return token.getName() + " não consegue se levantar com deslocamento 0";
         }
-        if (scene.inCombat() && token.getMovementUsedM() + cost > token.movementAllowanceM() + 0.001) {
-            throw new RuleViolationException("Levantar-se custa " + AttackRules.metres(cost)
-                    + " m e não sobra movimento para isso.");
-        }
+        return scene.inCombat() && token.getMovementUsedM() + cost > token.movementAllowanceM() + 0.001
+                ? "Levantar-se custa " + AttackRules.metres(cost) + " m e não sobra movimento para isso" : null;
+    }
+
+    /** Levantar-se custa metade do deslocamento e não é possível com deslocamento 0. */
+    private void standUp(Scene scene, Token token) {
+        double cost = token.currentSpeedM() / 2;
         chronicle.record(scene, token.getName() + " se levantou.", token);
         Set<Condition> left = new HashSet<>(token.getConditions());
         left.remove(Condition.CAIDO);
@@ -491,7 +508,7 @@ public class ActionService {
     private String spellAbility(Token caster, Spell spell) {
         PlayerCharacter character = attacks.characterOf(caster);
         String ability = character == null ? null
-                : CharacterRules.spellAbility(character.getSheet(), character.getLevel(), spell);
+                : CharacterRules.spellAbility(character.outfit(), character.getLevel(), spell);
         return ability == null ? caster.spellAbility() : ability;
     }
 

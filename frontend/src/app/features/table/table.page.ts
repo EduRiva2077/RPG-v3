@@ -18,13 +18,16 @@ import { ContextBarComponent } from './context-bar.component';
 import { ExperienceDialogComponent } from './experience-dialog.component';
 import { InitiativeDialogComponent } from './initiative-dialog.component';
 import { OraclePanelComponent } from './oracle-panel.component';
+import { PackPanelComponent } from './pack-panel.component';
+import { PlayersPanelComponent } from './players-panel.component';
+import { PuzzlePanelComponent } from './puzzle-panel.component';
 import { TableStore } from './table.store';
 import { TokenFormComponent, toRequest } from './token-form.component';
 import { TurnStripComponent } from './turn-strip.component';
 
 /** Preparação à esquerda, consulta e ação à direita: os dois lados ficam abertos ao mesmo tempo quando cabem. */
 type Prep = 'enemies' | 'character' | 'terrain' | 'scenery' | 'scene';
-type Side = 'chronicle' | 'sheet' | 'oracle' | 'action';
+type Side = 'chronicle' | 'sheet' | 'oracle' | 'action' | 'pack' | 'puzzles' | 'players';
 
 const BRUSHES: { id: string; label: string; layer: CellLayer; on: boolean; tone: Brush['tone'] }[] = [
   { id: 'reveal', label: 'Revelar', layer: 'FOG', on: true, tone: 'light' },
@@ -39,7 +42,7 @@ const BRUSHES: { id: string; label: string; layer: CellLayer; on: boolean; tone:
   selector: 'tebm-table-page',
   imports: [
     RouterLink, ActionPanelComponent, BestiaryComponent, BoardComponent, ContextBarComponent, ExperienceDialogComponent,
-    InitiativeDialogComponent, OraclePanelComponent, SceneFormComponent, TokenFormComponent, TurnStripComponent,
+    InitiativeDialogComponent, OraclePanelComponent, PackPanelComponent, PlayersPanelComponent, PuzzlePanelComponent, SceneFormComponent, TokenFormComponent, TurnStripComponent,
   ],
   providers: [TableStore, ActionStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -189,7 +192,7 @@ export class TablePage implements OnInit {
   select(id: string | null): void {
     const changed = id !== this.store.selectedId();
     this.store.selectedId.set(id);
-    if (!id && (this.side() === 'sheet' || this.side() === 'action')) {
+    if (!id && ['sheet', 'action', 'pack'].includes(this.side() ?? '')) {
       this.closeSide();
     } else if (changed && this.side() === 'action') {
       this.actions.start(this.store.selected()!);
@@ -296,10 +299,10 @@ export class TablePage implements OnInit {
     this.store.run((api, scene) => api.setFog(scene, enabled));
   }
 
-  present(): void {
-    if (!this.store.scene()!.presented) {
-      this.store.run((api, scene) => api.present(scene));
-    }
+  /** A tela dos jogadores passa a mostrar o mesmo ângulo desta mesa. */
+  shareView(): void {
+    const view = this.map()!.shot();
+    this.store.run((api, scene) => api.setPlayerView(scene, view));
   }
 
   bring(c: TravelingCharacter): void {
@@ -381,7 +384,7 @@ export class TablePage implements OnInit {
 
   turnAction(action: TurnAction): void {
     const id = this.store.selectedId()!;
-    this.store.run((api, scene) => api.turnAction(scene, id, action));
+    this.store.turnAction(id, action);
   }
 
   deathSave(d20: number): void {

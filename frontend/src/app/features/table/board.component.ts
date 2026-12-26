@@ -5,7 +5,7 @@ import {
 import { assetUrl } from '../../core/api';
 import { iconPath } from '../../core/icons';
 import { cellsPath, decodeCells } from '../../core/cells';
-import { Appearance, Area, BoardToken, Cue, MovePreview, Prop, Terrain } from '../../core/models';
+import { Appearance, Area, BoardToken, Cue, MovePreview, PlayerView, Prop, Terrain } from '../../core/models';
 import { paintTerrain } from '../../core/terrain';
 import { BoardView } from '../../core/view';
 import type { Stage } from './stage/stage';
@@ -60,8 +60,8 @@ export interface Aim {
   styleUrl: './board.component.scss',
   host: {
     '(wheel)': 'onWheel($event)', '(pointerdown)': 'onDown($event)', '(pointermove)': 'onMove($event)',
-    '(pointerup)': 'onUp($event)', '(pointercancel)': 'onUp($event)', '(contextmenu)': 'interactive() && $event.preventDefault()',
-    '[class.interactive]': 'interactive()', '[class.aiming]': 'aiming() || !!brush() || !!placing()',
+    '(pointerup)': 'onUp($event)', '(pointercancel)': 'onUp($event)', '(contextmenu)': '(interactive() || filmed()) && $event.preventDefault()',
+    '[class.interactive]': 'interactive()', '[class.filmed]': 'filmed()', '[class.aiming]': 'aiming() || !!brush() || !!placing()',
   },
 })
 export class BoardComponent {
@@ -80,6 +80,9 @@ export class BoardComponent {
   readonly preview = input<MovePreview | null>(null);
   /** false na tela dos jogadores: sem arrasto, sempre enquadrado. */
   readonly interactive = input(true);
+
+  /** Na tela dos jogadores, a câmera se dirige sozinha conforme isto; o mouse só gira e aproxima. */
+  readonly cinematic = input<PlayerView | null>(null);
 
   /** Área livre para enquadrar o mapa; null usa o espaço das barras da mesa. */
   readonly insets = input<Insets | null>(null);
@@ -121,6 +124,7 @@ export class BoardComponent {
   readonly floats = signal<{ key: number; tokenId: string; text: string; heal: boolean }[]>([]);
   private readonly failed = signal(false);
   readonly solid = computed(() => this.boardView.solid() && !this.failed());
+  readonly filmed = computed(() => !!this.cinematic() && this.solid());
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly overlay = viewChild<ElementRef<HTMLElement>>('overlay');
   private readonly stage = signal<Stage | null>(null);
@@ -365,6 +369,7 @@ export class BoardComponent {
       activeId: this.activeId(), selectedId: this.selectedId(), targets: this.targets(), draggedId: this.drag()?.tokenId ?? null,
     }, this.looks()));
     send((s) => s.setArea(this.area()));
+    send((s) => s.direct(this.cinematic()));
   }
 
   private readonly layout = computed(() => this.columns() * 10000 + this.rows());
@@ -403,6 +408,16 @@ export class BoardComponent {
     this.camera.set(null);
   }
 
+  /** O ângulo de agora, para a tela dos jogadores repetir. Visto de cima, vira uma câmera quase vertical. */
+  shot(): PlayerView {
+    const pose = this.stage()?.pose();
+    if (pose) {
+      return { mode: 'FIXED', x: clamp(pose.x, 0, this.widthM()), y: clamp(pose.z, 0, this.heightM()), distance: pose.distance, azimuth: pose.azimuth, tilt: pose.tilt };
+    }
+    const at = this.center();
+    return { mode: 'FIXED', ...at, distance: this.size().h / this.view().k / U / 0.61, azimuth: 0, tilt: 0.05 };
+  }
+
   /** Gira a câmera em volta do mapa; só existe no 3D. */
   rotate(radians: number): void {
     this.stage()?.orbit(radians, 0);
@@ -436,7 +451,7 @@ export class BoardComponent {
   }
 
   onWheel(e: WheelEvent): void {
-    if (!this.interactive()) {
+    if (!this.interactive() && !this.filmed()) {
       return;
     }
     e.preventDefault();
@@ -445,6 +460,14 @@ export class BoardComponent {
   }
 
   onDown(e: PointerEvent): void {
+    if (this.filmed()) {
+      this.pointers.set(e.pointerId, this.local(e));
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      this.panned = true;
+      this.orbiting = this.pointers.size === 1;
+      this.pinch = this.orbiting ? 0 : this.pinchAngle();
+      return;
+    }
     if (!this.interactive() || (e.button > 1 && !this.solid()) || (e.target as Element).closest('button')) {
       return;
     }

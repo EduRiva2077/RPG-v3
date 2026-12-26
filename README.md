@@ -28,7 +28,7 @@ docker compose up --build
 
 1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa). Na lista inicial, **Editar** troca o nome da campanha
    e liga a regra opcional de Deuses e Divindades; **Excluir** apaga ela com cenas, fichas e forja, depois de confirmar.
-2. Na campanha, crie as fichas em **Personagens** e, se quiser, armas, magias, ataques e poderes próprios na **Forja**.
+2. Na campanha, crie as fichas em **Personagens** e, se quiser, conteúdo próprio na **Forja**.
 3. No **modo Mestre**, coloque os personagens no mapa e os inimigos do Manual dos Monstros.
 4. Em **Névoa**, cubra o mapa, revele aos poucos e marque terreno difícil arrastando o pincel.
    Em **Cenário**, erga paredes e coloque portas, tochas, árvores, móveis e ruínas. Parede e porta fechada impedem
@@ -38,7 +38,8 @@ docker compose up --build
    alcance, vantagem, cobertura, CA, resistências, espaços de magia e concentração.
 7. **Encerrar** o combate divide o XP dos derrotados entre as fichas; quem alcança o próximo nível sobe pela ficha.
    Entregou errado? **XP entregue**, no modo Mestre, desfaz a última entrega.
-8. **Oráculo** procura nos livros com a página e guarda as decisões do Mestre para a campanha.
+8. **Puzzles** prepara e conduz os desafios da cena, e **Jogadores** controla a câmera e os cartões da tela deles.
+9. **Oráculo** procura nos livros com a página e guarda as decisões do Mestre para a campanha.
    É uma busca no texto, não uma IA: quando não acha, diz que não achou.
 
 | Atalho   | O que faz                    | Atalho   | O que faz                      |
@@ -70,10 +71,31 @@ movimento" no sistema vê só o resultado.
 ### Notebook com monitor ultrawide
 
 1. Deixe o monitor em **estender** (não duplicar).
-2. Na mesa, clique em **Mostrar aos jogadores**, arraste a janela nova para o monitor e clique em **Tela cheia**.
+2. Na mesa, abra **Jogadores**, clique em **Mostrar esta cena**, arraste a janela nova para o monitor e clique em **Tela cheia**.
 
 Essa janela acompanha sozinha a cena que o Mestre mostrar e esconde tokens ocultos, o que está na névoa e os PV
 dos inimigos. Em 21:9 ou mais, a ordem de turnos e o grupo ficam nas laterais do mapa.
+
+### Câmera dos jogadores
+
+No 3D, a tela dos jogadores se dirige sozinha. Em **Jogadores**, o Mestre escolhe:
+- **Automática:** no combate, segue quem tem a vez, alterna os planos e aproxima nos golpes; fora dele, passeia pelo grupo.
+- **Seguir o turno:** fica em quem tem a vez, sem trocar de plano.
+- **Mapa inteiro:** parada, mostrando tudo.
+- **Mostrar daqui:** repete o ângulo que o Mestre está vendo.
+
+Arrastar o mouse ou usar a roda nessa tela gira e aproxima; depois de 20 segundos sem uso, a câmera volta ao automático.
+Quem usa "reduzir movimento" no sistema vê cortes no lugar dos deslizes. Em 2D, a tela mostra sempre o mapa inteiro.
+
+O **cartão** põe um título e um texto na frente dos jogadores: uma carta, um aviso ou, pela mochila, um item achado.
+
+### Puzzles
+
+Quatro tipos: **enigma** (resposta falada), **fechadura com combinação**, **sequência** de peças e **painel de luzes**. Cada um pode ter
+imagem, dicas com CD, limite de erros, consequência, recompensa e uma porta do cenário que se abre ao resolver. Os jogadores
+só veem o puzzle quando o Mestre mostra, nunca a solução. **Dar como resolvido** aceita outra saída, e **Desfazer** vale aqui também.
+
+Continua com o Mestre: rolar o teste de cada dica e aplicar a consequência (dano, condição), que aparece como lembrete.
 
 ### Fichas
 
@@ -83,6 +105,19 @@ Em **Exceções** ficam as liberações por raça, talento ou decisão do Mestre
 
 Em combate, quem tem ficha gasta ação, ação bônus e reação: Ataque Extra, Artes Marciais, Rajada de Golpes, segunda
 arma, Ação Ardilosa e tempo de conjuração. Criaturas sem ficha não são cobradas.
+
+O **inventário** busca os itens do livro e os da forja. Armadura, escudo, armas e bônus de itens equipados entram na conta sozinhos;
+o sistema confere sintonia (até 3), peso e o que não pode ser usado junto. Na mesa, **Mochila** abre o mesmo inventário para equipar,
+entregar a um companheiro ou mostrar aos jogadores, e **Ação** usa poções e outros itens que se gastam. O efeito que só está no
+texto do item continua com o Mestre.
+
+### Conteúdo próprio
+
+Itens, raças, classes, subclasses e antecedentes que não estão no livro nascem na **Forja** ou direto na ficha, em "Não está no
+livro? Crie". Eles seguem o molde oficial: soma de aumentos da raça, dado de vida conforme a conjuração, uma resistência forte e
+uma fraca, Ataque Extra a partir do 5º nível, limites de CA e de bônus. Uma característica pode conceder um poder da forja, com
+usos e efeito na mesa. Editar na forja atualiza as fichas; apagar não tira a cópia de quem já usa. Cada ficha pode ter uma
+classe própria.
 
 ### Criaturas do Manual dos Monstros
 

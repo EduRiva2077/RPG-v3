@@ -69,3 +69,6 @@ dd { margin: 0; font-size: 1.35rem; font-weight: 700; font-variant-numeric: lini
 
 .multi { border-top: 1px solid var(--line); padding-top: .7rem; }
 .multi-foot { display: flex; align-items: center; gap: .8rem; }
+
+.own { display: flex; flex-wrap: wrap; gap: 0 .7rem; }
+.own button { padding: 0; border: 0; background: none; color: var(--moon); text-decoration: underline; cursor: pointer; }

@@ -1,12 +1,45 @@
 import {
-  AbilityScores, ActiveEffect, AttackOption, CreatureSize, Defenses, DivineSheet, DivineTraits, Power, PowerAmount, PowerCost, Shape, Spell, Weapon,
+  AbilityScores, ActiveEffect, AttackOption, CreatureSize, Defenses, DivineSheet, DivineTraits, Item, Power, PowerAmount, PowerCost, Shape, Spell, Weapon,
 } from './models';
 
 export interface ClassLevel {
   characterClass: string;
   subclass: string | null;
   level: number;
+  /** Só em Derived: a classe criada pelo Mestre por trás de PROPRIA. */
+  custom?: CustomClass | null;
 }
+
+/** Item na mochila; item é a cópia que o backend mantém em dia com o livro e a forja. */
+export interface InventoryEntry {
+  key: string;
+  item: Item;
+  quantity: number;
+  equipped: boolean;
+  attuned: boolean;
+  notes: string | null;
+}
+
+export interface Coins {
+  copper: number;
+  silver: number;
+  electrum: number;
+  gold: number;
+  platinum: number;
+}
+
+export interface Pack {
+  weightKg: number;
+  capacityKg: number;
+  overloaded: boolean;
+  attuned: number;
+  attunementLimit: number;
+  items: { key: string; active: boolean; equippable: boolean; equipRefusal: string | null; attuneRefusal: string | null }[];
+}
+
+/** Classe e raça que vêm da forja, dentro da ficha. */
+export const OWN_CLASS = 'PROPRIA';
+export const OWN_RACE = 'OUTRA';
 
 /** O que o jogador escreve na ficha; o que é calculado vem em Derived. */
 export interface CharacterSheet {
@@ -44,6 +77,13 @@ export interface CharacterSheet {
   powers: string[];
   defenses: Defenses;
   divine: DivineSheet | null;
+  /** Raça da forja, quando race é OUTRA, e classe da forja, quando alguma das classes é PROPRIA. */
+  raceId: string | null;
+  classId: string | null;
+  /** Preenchido pelo backend. */
+  forged: { race: CustomRace | null; characterClass: CustomClass | null; subclasses: CustomSubclass[] } | null;
+  inventory: InventoryEntry[];
+  coins: Coins;
 }
 
 export interface CharacterRequest {
@@ -72,6 +112,9 @@ export interface Derived {
   classes: ClassLevel[];
   powers: Power[];
   divinity: DivineTraits | null;
+  /** Já com o que os itens equipados mudam. */
+  maxHitPoints: number;
+  pack: Pack;
 }
 
 export interface Character extends CharacterRequest {
@@ -187,15 +230,84 @@ export interface CustomPower {
 
 export type CustomPowerRequest = Omit<CustomPower, 'id'>;
 
+/** powerId liga um poder da forja, que chega à mesa junto com a característica. */
+export interface CustomFeature {
+  level: number;
+  title: string;
+  text: string | null;
+  powerId: string | null;
+}
+
+export interface CustomRace {
+  id: string;
+  name: string;
+  size: CreatureSize;
+  speedM: number;
+  increases: Record<string, number>;
+  proficiencies: string[];
+  weapons: string[];
+  defenses: Defenses;
+  hitPointsPerLevel: number;
+  features: CustomFeature[];
+  description: string | null;
+}
+
+export type Casting = 'NONE' | 'FULL' | 'HALF' | 'THIRD' | 'PACT';
+
+export interface CustomClass {
+  id: string;
+  name: string;
+  hitDie: number;
+  saves: string[];
+  primary: string[];
+  casting: Casting;
+  spellAbility: string | null;
+  spellList: string | null;
+  prepares: boolean;
+  proficiencies: string[];
+  weapons: string[];
+  skillChoices: number;
+  extraAttacks: number[];
+  features: CustomFeature[];
+  description: string | null;
+}
+
+export interface CustomSubclass {
+  id: string;
+  name: string;
+  ofClass: string;
+  proficiencies: string[];
+  features: CustomFeature[];
+  description: string | null;
+}
+
+export interface CustomBackground {
+  id: string;
+  name: string;
+  skills: string[];
+  tools: string | null;
+  feature: string | null;
+  description: string | null;
+}
+
 /** O que o Mestre criou para a campanha. */
 export interface Forge {
   weapons: Weapon[];
   spells: Spell[];
   attacks: CustomAttack[];
   powers: CustomPower[];
+  items: Item[];
+  races: CustomRace[];
+  classes: CustomClass[];
+  subclasses: CustomSubclass[];
+  backgrounds: CustomBackground[];
 }
 
-export type ForgeKind = 'weapons' | 'spells' | 'attacks' | 'powers';
+export type ForgeKind = keyof Forge;
+
+export const NO_FORGE: Forge = {
+  weapons: [], spells: [], attacks: [], powers: [], items: [], races: [], classes: [], subclasses: [], backgrounds: [],
+};
 
 export interface WeaponRequest {
   name: string;

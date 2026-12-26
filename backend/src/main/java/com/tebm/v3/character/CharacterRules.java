@@ -6,6 +6,13 @@ import com.tebm.v3.divine.Divinity;
 import com.tebm.v3.homebrew.Arsenal;
 import com.tebm.v3.homebrew.CustomAttack;
 import com.tebm.v3.homebrew.CustomPower;
+import com.tebm.v3.homebrew.CustomRace;
+import com.tebm.v3.homebrew.CustomSubclass;
+import com.tebm.v3.item.InventoryEntry;
+import com.tebm.v3.item.Item;
+import com.tebm.v3.item.ItemArmor;
+import com.tebm.v3.item.Pack;
+import com.tebm.v3.token.AbilityScores;
 import com.tebm.v3.token.CastingSheet;
 
 import java.util.ArrayList;
@@ -21,7 +28,7 @@ public final class CharacterRules {
     }
 
     public static boolean unarmored(CharacterSheet s) {
-        return s.armor() == Armor.NENHUMA;
+        return s.wornArmor() == null;
     }
 
     /** Artes Marciais e Movimento sem Armadura valem só sem armadura e sem escudo. */
@@ -64,7 +71,7 @@ public final class CharacterRules {
             return s.armorClassOverride();
         }
         int dexterity = s.abilities().modifier("DES");
-        int base = s.armor().armorClass(dexterity);
+        int base = unarmored(s) ? 10 + dexterity : s.wornArmor().armorClass(dexterity);
         if (unarmoredDefense(s) == CharacterClass.BARBARO && unarmored(s)) {
             base = Math.max(base, 10 + dexterity + s.abilities().modifier("CON"));
         }
@@ -81,15 +88,19 @@ public final class CharacterRules {
     public static double speedM(CharacterSheet s, int total) {
         int level = s.levelIn(CharacterClass.MONGE, total);
         double speed = s.speedM();
+        ItemArmor armor = s.wornArmor();
         if (monkInForm(s) && level >= 2) {
             speed += level >= 18 ? 9 : level >= 14 ? 7.5 : level >= 10 ? 6 : level >= 6 ? 4.5 : 3;
         }
-        if (s.levelIn(CharacterClass.BARBARO, total) >= 5 && !s.armor().heavy()) {
+        if (s.levelIn(CharacterClass.BARBARO, total) >= 5 && (armor == null || armor.type() != Proficiency.ARMADURA_PESADA)) {
             speed += 3;
         }
         boolean dwarf = s.race() == Race.ANAO_DA_COLINA || s.race() == Race.ANAO_DA_MONTANHA;
-        if (s.armor().minStrength() > s.abilities().strength() && !dwarf) {
+        if (armor != null && armor.minStrength() > s.abilities().strength() && !dwarf) {
             speed -= 3;
+        }
+        if (Pack.weightKg(s.inventory(), s.coins()) > Pack.capacityKg(s.abilities().strength(), s.size())) {
+            return Math.min(1.5, Math.max(0, speed)); // acima da capacidade só dá para arrastar
         }
         return Math.max(0, speed) + (s.divine() == null ? 0 : s.divinity().speedM());
     }
@@ -97,7 +108,7 @@ public final class CharacterRules {
     public static int attacksPerAction(CharacterSheet s, int level) {
         return s.attacksPerAction() != null ? s.attacksPerAction()
                 : Math.max(s.levelIn(Subclass.BRAVURA, level) >= 6 ? 2 : 1, s.classes(level).stream()
-                        .mapToInt(c -> c.characterClass().attacksPerAction(c.level())).max().orElse(1));
+                        .mapToInt(c -> c.traits().attacksPerAction(c.level())).max().orElse(1));
     }
 
     public static int kiMax(CharacterSheet s, int level) {
@@ -117,18 +128,39 @@ public final class CharacterRules {
         List<Integer> each = s.classes(level).stream().map(c -> switch (c.characterClass()) {
             case CLERIGO, DRUIDA, MAGO -> Math.max(1, c.level() + s.abilities().modifier(c.characterClass().spellAbility()));
             case PALADINO -> c.level() < 2 ? 0 : Math.max(1, c.level() / 2 + s.abilities().modifier("CAR"));
+            case PROPRIA -> prepared(c, s.abilities());
             default -> 0;
         }).filter(n -> n > 0).toList();
         return each.isEmpty() ? null : Integer.valueOf(each.stream().mapToInt(i -> i).sum());
     }
 
+    /** A mesma conta do livro: nível inteiro para quem conjura por completo, metade ou um terço para os outros. */
+    private static int prepared(ClassLevel c, AbilityScores a) {
+        if (c.custom() == null || !c.custom().prepares() || c.highestSpell() == 0) {
+            return 0;
+        }
+        int levels = switch (c.custom().casting()) {
+            case HALF -> c.level() / 2;
+            case THIRD -> c.level() / 3;
+            default -> c.level();
+        };
+        return Math.max(1, levels + a.modifier(c.custom().spellAbility()));
+    }
+
+    private static CustomRace race(CharacterSheet s) {
+        return s.race() == Race.OUTRA ? s.forged().race() : null;
+    }
+
     public static boolean has(CharacterSheet s, Proficiency p) {
         boolean dwarven = s.race() == Race.ANAO_DA_MONTANHA && (p == Proficiency.ARMADURA_LEVE || p == Proficiency.ARMADURA_MEDIA);
         return dwarven || s.extraProficiencies().contains(p)
-                || (s.characterClass() != null && s.characterClass().proficiencies().contains(p))
-                || s.otherClasses().stream().anyMatch(c -> c.characterClass().multiclassProficiencies().contains(p))
-                || Stream.concat(Stream.of(new ClassLevel(s.characterClass(), s.subclass(), 1)), s.otherClasses().stream())
-                        .map(ClassLevel::known).anyMatch(k -> k != null && k.proficiencies().contains(p));
+                || (race(s) != null && race(s).proficiencies().contains(p))
+                || (s.characterClass() != null && s.traits().proficiencies().contains(p))
+                || s.others().stream().anyMatch(c -> c.traits().multiclassProficiencies().contains(p))
+                || s.classes(Experience.MAX_LEVEL).stream().anyMatch(c -> {
+                    CustomSubclass own = s.forged().subclass(c.label(), c.subclass());
+                    return (c.known() != null && c.known().proficiencies().contains(p)) || (own != null && own.proficiencies().contains(p));
+                });
     }
 
     /** Por que o personagem não pode usar a arma; null quando pode. */
@@ -141,9 +173,10 @@ public final class CharacterRules {
         }
         boolean proficient = s.characterClass() == null
                 || has(s, w.isSimple() ? Proficiency.ARMAS_SIMPLES : Proficiency.ARMAS_MARCIAIS)
-                || s.characterClass().weapons().contains(w.id())
+                || s.traits().weapons().contains(w.id())
+                || (race(s) != null && race(s).weapons().contains(w.id()))
                 || (w.id().equals("espada-curta") && hasClass(s, CharacterClass.MONGE)) || s.race().weapons().contains(w.id());
-        return proficient ? null : s.characterClass().label() + " não tem proficiência com " + w.name();
+        return proficient ? null : s.traits().label() + " não tem proficiência com " + w.name();
     }
 
     public static String attackRefusal(CharacterSheet s, int level, CustomAttack a) {
@@ -173,12 +206,12 @@ public final class CharacterRules {
 
     /** Em multiclasse, cada classe conhece magias como se fosse a única. */
     private static String spellRefusal(ClassLevel c, Spell spell) {
-        String label = c.characterClass().label();
+        String label = c.label();
         if (c.spellAbility() == null) {
             return label + " não conjura " + spell.name();
         }
-        if (!spell.classes().isEmpty() && !spell.classes().contains(c.spellList())) {
-            return spell.name() + " não está na lista de " + c.spellList();
+        if (!spell.classes().isEmpty() && !spell.classes().contains(c.spellList()) && !spell.classes().contains(label)) {
+            return spell.name() + " não está na lista de " + (c.spellList() == null ? label : c.spellList());
         }
         int highest = c.highestSpell();
         // Nível 0 é truque: basta a classe já conjurar, e quem conjura desde o 1º nível sempre pode.
@@ -200,16 +233,15 @@ public final class CharacterRules {
         int[] slots = new int[9];
         int pactLevel = 0;
         int pactSlots = 0;
-        List<ClassLevel> casters = all.stream().filter(c -> !c.characterClass().pact() && c.highestSpell() > 0).toList();
+        List<ClassLevel> casters = all.stream().filter(c -> !c.traits().pact() && c.highestSpell() > 0).toList();
         if (casters.size() == 1) {
             slots = casters.getFirst().slots();
         } else if (casters.size() > 1) {
-            int levels = casters.stream().mapToInt(c -> c.known() != null && c.known().thirdCaster() ? c.level() / 3
-                    : c.characterClass().casterLevels(c.level())).sum();
+            int levels = casters.stream().mapToInt(ClassLevel::casterLevels).sum();
             slots = CharacterClass.fullCasterSlots(levels);
         }
         for (ClassLevel c : all) {
-            if (c.characterClass().pact()) {
+            if (c.traits().pact() && c.level() > 0) {
                 pactLevel = c.highestSpell();
                 pactSlots = c.slots()[pactLevel - 1];
                 slots[pactLevel - 1] += pactSlots;
@@ -221,12 +253,12 @@ public final class CharacterRules {
     /** Ex.: 3d8 + 2d10. */
     public static String hitDice(CharacterSheet s, int level) {
         return s.characterClass() == null ? level + "d8" : String.join(" + ", s.classes(level).stream()
-                .map(c -> c.level() + "d" + c.characterClass().hitDie()).toList());
+                .map(c -> c.level() + "d" + c.traits().hitDie()).toList());
     }
 
     public static String classLabel(CharacterSheet s, int level) {
         return s.characterClass() == null ? "Nível " + level : String.join(" / ", s.classes(level).stream()
-                .map(c -> c.characterClass().label() + " " + c.level()).toList());
+                .map(c -> c.label() + " " + c.level()).toList());
     }
 
     public static String powerRefusal(CharacterSheet s, int level, CustomPower p) {
@@ -239,6 +271,12 @@ public final class CharacterRules {
     /** Tudo que impede salvar a ficha. */
     static List<String> violations(CharacterSheet s, int level, Arsenal arsenal) {
         List<String> found = new ArrayList<>();
+        if (s.characterClass() == CharacterClass.PROPRIA || s.otherClasses().stream().anyMatch(c -> c.characterClass() == CharacterClass.PROPRIA)) {
+            if (s.forged().characterClass() == null) {
+                return List.of("Escolha qual classe criada o personagem segue");
+            }
+        }
+        CharacterSheet worn = s.outfitted(level);
         if (!s.otherClasses().isEmpty()) {
             List<CharacterClass> types = new ArrayList<>(s.otherClasses().stream().map(ClassLevel::characterClass).toList());
             types.add(s.characterClass());
@@ -251,18 +289,19 @@ public final class CharacterRules {
             if (s.classes(level).getFirst().level() < 1) {
                 return List.of("Os níveis das outras classes passam do nível do personagem");
             }
-            add(found, types.stream().map(c -> c.multiclassRefusal(s.abilities())).toList());
+            add(found, s.classes(level).stream().map(c -> c.traits().multiclassRefusal(s.abilities())).toList());
         }
-        String who = s.characterClass() == null ? "O personagem" : s.characterClass().label();
+        String who = s.characterClass() == null ? "O personagem" : s.traits().label();
         if (s.characterClass() != null) {
-            if (s.armor().proficiency() != null && !has(s, s.armor().proficiency())) {
-                found.add(who + " não tem proficiência com " + s.armor().proficiency().label().toLowerCase());
+            ItemArmor armor = worn.wornArmor();
+            if (armor != null && !has(s, armor.type())) {
+                found.add(who + " não tem proficiência com " + armor.type().label().toLowerCase());
             }
-            if (s.shield() && !has(s, Proficiency.ESCUDO)) {
+            if (worn.shield() && !has(s, Proficiency.ESCUDO)) {
                 found.add(who + " não tem proficiência com escudos");
             }
         }
-        add(found, s.weapons().stream().map(arsenal::findWeapon).filter(w -> w != null).map(w -> weaponRefusal(s, w)).toList());
+        add(found, worn.weapons().stream().map(arsenal::findWeapon).filter(w -> w != null).map(w -> weaponRefusal(s, w)).toList());
         add(found, s.spells().stream().map(arsenal::findSpell).filter(x -> x != null).map(x -> spellRefusal(s, level, x)).toList());
         add(found, s.attacks().stream().map(arsenal::findAttack).filter(a -> a != null).map(a -> attackRefusal(s, level, a)).toList());
         add(found, s.powers().stream().map(arsenal::findPower).filter(p -> p != null).map(p -> powerRefusal(s, level, p)).toList());
@@ -274,7 +313,56 @@ public final class CharacterRules {
         if (!s.skills().containsAll(s.expertise())) {
             found.add("Especialização exige proficiência na perícia");
         }
+        List<InventoryEntry> dressed = s.inventory().stream().filter(InventoryEntry::equipped).toList();
+        if (dressed.stream().filter(e -> e.item().armor() != null).count() > 1) {
+            found.add("Só dá para vestir uma armadura por vez");
+        }
+        if (dressed.stream().filter(e -> e.item().shield()).count() > 1) {
+            found.add("Só dá para usar um escudo por vez");
+        }
+        if (attuned(s) > Pack.ATTUNEMENT_LIMIT) {
+            found.add("Ninguém se sintoniza com mais de " + Pack.ATTUNEMENT_LIMIT + " itens");
+        }
         return found;
+    }
+
+    private static int attuned(CharacterSheet s) {
+        return (int) s.inventory().stream().filter(e -> e.attuned() && e.item().attunement()).count();
+    }
+
+    /** O que a mochila pesa e o que cada item permite agora. s é a ficha como o jogador a escreveu. */
+    static Pack pack(CharacterSheet s, int level, Arsenal arsenal) {
+        CharacterSheet worn = s.outfitted(level);
+        int attuned = attuned(s);
+        double weight = Pack.weightKg(s.inventory(), s.coins());
+        double capacity = Pack.capacityKg(worn.abilities().strength(), s.size());
+        return new Pack(weight, capacity, weight > capacity, attuned, Pack.ATTUNEMENT_LIMIT, s.inventory().stream().map(e -> new Pack.Status(
+                e.key(), e.active(), e.item().equippable(), e.equipped() ? null : equipRefusal(s, e, arsenal),
+                e.attuned() || attuned < Pack.ATTUNEMENT_LIMIT ? null : "Já são " + Pack.ATTUNEMENT_LIMIT + " itens sintonizados")).toList());
+    }
+
+    private static String equipRefusal(CharacterSheet s, InventoryEntry entry, Arsenal arsenal) {
+        Item item = entry.item();
+        if (!item.equippable()) {
+            return item.name() + " não é de equipar";
+        }
+        List<Item> dressed = s.inventory().stream().filter(InventoryEntry::equipped).map(InventoryEntry::item).toList();
+        if (item.armor() != null) {
+            if (s.characterClass() != null && !has(s, item.armor().type())) {
+                return s.traits().label() + " não tem proficiência com " + item.armor().type().label().toLowerCase();
+            }
+            Item other = dressed.stream().filter(i -> i.armor() != null).findFirst().orElse(null);
+            return other == null ? null : "Tire antes: " + other.name();
+        }
+        if (item.shield()) {
+            if (s.characterClass() != null && !has(s, Proficiency.ESCUDO)) {
+                return s.traits().label() + " não tem proficiência com escudos";
+            }
+            Item other = dressed.stream().filter(Item::shield).findFirst().orElse(null);
+            return other == null ? null : "Tire antes: " + other.name();
+        }
+        Weapon weapon = item.weaponId() == null ? null : arsenal.findWeapon(item.weaponId());
+        return weapon == null ? null : weaponRefusal(s, weapon);
     }
 
     private static void add(List<String> found, List<String> reasons) {
@@ -282,7 +370,7 @@ public final class CharacterRules {
     }
 
     private static boolean allows(List<String> classes, CharacterSheet s) {
-        return s.characterClass() != null && (classes.contains(s.characterClass().label())
-                || s.otherClasses().stream().anyMatch(c -> classes.contains(c.characterClass().label())));
+        return s.characterClass() != null && (classes.contains(s.traits().label())
+                || s.others().stream().anyMatch(c -> classes.contains(c.label())));
     }
 }

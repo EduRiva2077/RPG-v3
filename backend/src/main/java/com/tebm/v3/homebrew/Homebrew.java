@@ -10,12 +10,19 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Arma, magia ou ataque criado para uma campanha; data é o mesmo registro que o compêndio usa, em JSON. */
+/** Conteúdo criado para uma campanha; data é o mesmo registro que o compêndio usa, em JSON. */
 @Entity
 @Table(name = "campaign_homebrew")
 class Homebrew {
 
-    enum Kind { WEAPON, SPELL, ATTACK, POWER }
+    enum Kind {
+        WEAPON, SPELL, ATTACK, POWER, ITEM, RACE, CLASS, SUBCLASS, BACKGROUND;
+
+        /** As fichas guardam uma cópia destes. */
+        boolean copied() {
+            return this == ITEM || this == RACE || this == CLASS || this == SUBCLASS;
+        }
+    }
 
     @Id
     private UUID id;

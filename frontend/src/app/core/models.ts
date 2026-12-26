@@ -33,6 +33,9 @@ export interface Scene extends SceneRequest {
   walls: string;
   props: Prop[];
   presented: boolean;
+  puzzles: Puzzle[];
+  playerView: PlayerView;
+  handout: Handout | null;
   experienceAwarded: boolean;
   round: number;
   activeTokenId: string | null;
@@ -49,6 +52,105 @@ export interface Prop {
 }
 
 export type PropRequest = Omit<Prop, 'id'>;
+
+export type PuzzleKind = 'ENIGMA' | 'COMBINACAO' | 'SEQUENCIA' | 'LUZES';
+export type PuzzleStatus = 'OPEN' | 'SOLVED' | 'FAILED';
+
+/** O que o Mestre escreve; o significado de cada campo por tipo está em PuzzleSetup.java. */
+export interface PuzzleSetup {
+  title: string;
+  kind: PuzzleKind;
+  text: string | null;
+  imageAssetId: string | null;
+  answers: string[];
+  options: string[];
+  order: number[];
+  size: number;
+  hints: { text: string; dc: number | null }[];
+  maxAttempts: number | null;
+  failure: string | null;
+  reward: string | null;
+  propId: string | null;
+}
+
+export interface Puzzle {
+  id: string;
+  setup: PuzzleSetup;
+  status: PuzzleStatus;
+  shown: boolean;
+  hintsRevealed: number;
+  attempts: number;
+  /** Passos certos na sequência; luzes acesas no painel. */
+  entered: number[];
+}
+
+/** O puzzle que os jogadores veem: sem a solução. */
+export interface DisplayPuzzle {
+  id: string;
+  title: string;
+  kind: PuzzleKind;
+  text: string | null;
+  imageAssetId: string | null;
+  options: string[];
+  size: number;
+  length: number;
+  entered: number[];
+  hints: string[];
+  attemptsLeft: number | null;
+  status: PuzzleStatus;
+}
+
+export type ViewMode = 'AUTO' | 'MAP' | 'TURN' | 'FIXED';
+
+/** Câmera da tela dos jogadores; os números só valem em FIXED. */
+export interface PlayerView {
+  mode: ViewMode;
+  x: number;
+  y: number;
+  distance: number;
+  azimuth: number;
+  tilt: number;
+}
+
+export const viewOf = (mode: ViewMode): PlayerView => ({ mode, x: 0, y: 0, distance: 0, azimuth: 0, tilt: 0 });
+
+/** Cartão na tela dos jogadores: um item, uma carta, um aviso. */
+export interface Handout {
+  title: string;
+  subtitle: string | null;
+  text: string | null;
+}
+
+export type ItemType = 'EQUIPAMENTO' | 'ARMA' | 'ARMADURA' | 'ESCUDO' | 'ANEL' | 'BASTAO' | 'CAJADO' | 'VARINHA' | 'POCAO' | 'PERGAMINHO' | 'MARAVILHOSO';
+
+export const ITEM_TYPES: Record<ItemType, string> = {
+  EQUIPAMENTO: 'Equipamento', ARMA: 'Arma', ARMADURA: 'Armadura', ESCUDO: 'Escudo', ANEL: 'Anel', BASTAO: 'Bastão', CAJADO: 'Cajado',
+  VARINHA: 'Varinha', POCAO: 'Poção', PERGAMINHO: 'Pergaminho', MARAVILHOSO: 'Item maravilhoso',
+};
+
+export interface Item {
+  id: string;
+  name: string;
+  type: ItemType;
+  rarity: string | null;
+  attunement: boolean;
+  weightKg: number;
+  price: string | null;
+  armorClassBonus: number;
+  saveBonus: number;
+  speedBonusM: number;
+  minimumAbilities: Record<string, number>;
+  defenses: Defenses;
+  armor: { type: string; base: number; minStrength: number } | null;
+  shield: boolean;
+  weaponId: string | null;
+  powerId: string | null;
+  consumable: boolean;
+  healDice: string | null;
+  healBonus: number;
+  description: string | null;
+  page: number;
+}
 
 /** Resistências, imunidades e vulnerabilidades. conditions são ids de condição, mais EXAUSTAO. */
 export interface Defenses {
@@ -286,6 +388,10 @@ export interface Display {
   activeTokenId: string | null;
   tokens: BoardToken[];
   turnOrder: string[];
+  sceneId: string;
+  view: PlayerView;
+  puzzle: DisplayPuzzle | null;
+  handout: Handout | null;
 }
 
 /** Resposta do motor de movimento do backend. O frontend só desenha. */
@@ -439,6 +545,9 @@ export interface ActionOptions {
   powers: PowerOption[];
   /** Criatura do livro com o nome do token, ainda sem os poderes dela. */
   book: { id: string; name: string } | null;
+  /** Só as ações que não cabem agora, com o motivo. */
+  refusals: Partial<Record<TurnAction, string>>;
+  items: { key: string; item: Item; quantity: number; blocked: string | null }[];
 }
 
 /** Usos compartilhados que voltam no descanso. */

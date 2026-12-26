@@ -4,6 +4,7 @@ import com.tebm.v3.character.Subclass;
 import com.tebm.v3.character.CharacterClass;
 import com.tebm.v3.divine.DivineTalent;
 import com.tebm.v3.common.NotFoundException;
+import com.tebm.v3.item.Item;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,6 +47,8 @@ public class Compendium {
     private final List<Spell> spells;
     private final List<Monster> monsters;
     private final List<Weapon> weapons;
+    private final List<Item> items;
+    private final Map<String, Item> itemsById;
     private final List<Section> sections;
     private final List<Section> guide;
     private final List<Section> divine;
@@ -58,7 +61,10 @@ public class Compendium {
         this.directory = directory;
         spells = SpellParser.parse(read("content/magias-phb.md"));
         monsters = MonsterParser.parse(read("source/manual-dos-monstros-5e-2014.md"), spells);
-        weapons = WeaponParser.parse(read("content/equipamentos.md"));
+        SourceText gear = read("content/equipamentos.md");
+        weapons = WeaponParser.parse(gear);
+        items = ItemParser.parse(gear, read("content/itens-magicos-e-tesouros.md"), weapons);
+        itemsById = items.stream().collect(Collectors.toMap(Item::id, Function.identity(), (a, b) -> a));
         // As descrições de magias e criaturas já estão em spells e monsters.
         sections = BookParser.parse(PLAYERS_HANDBOOK, read("source/livro-do-jogador-5e-2014.md"), 5).stream()
                 .filter(s -> !(s.chapter().startsWith("Capítulo 11") && s.page() >= 213)).toList();
@@ -69,8 +75,8 @@ public class Compendium {
         spellsById = spells.stream().collect(Collectors.toMap(Spell::id, Function.identity(), (a, b) -> a));
         weaponsById = weapons.stream().collect(Collectors.toMap(Weapon::id, Function.identity(), (a, b) -> a));
         monstersById = monsters.stream().collect(Collectors.toMap(Monster::id, Function.identity(), (a, b) -> a));
-        LOG.info("Compêndio de {}: {} magias, {} monstros, {} armas, {} seções do Livro do Jogador, {} do Guia do Mestre",
-                directory.toAbsolutePath().normalize(), spells.size(), monsters.size(), weapons.size(), sections.size(),
+        LOG.info("Compêndio de {}: {} magias, {} monstros, {} armas, {} itens, {} seções do Livro do Jogador, {} do Guia do Mestre",
+                directory.toAbsolutePath().normalize(), spells.size(), monsters.size(), weapons.size(), items.size(), sections.size(),
                 guide.size());
     }
 
@@ -115,6 +121,9 @@ public class Compendium {
 
     /** Características em ordem de nível, de todas as subclasses: cada uma pertence ao último título de subclasse antes dela. */
     public List<Feature> features(CharacterClass characterClass) {
+        if (characterClass == CharacterClass.PROPRIA) {
+            return List.of();
+        }
         List<Feature> features = new ArrayList<>();
         String group = null;
         for (Section s : sections) {
@@ -171,6 +180,15 @@ public class Compendium {
     /** null para criatura inventada pelo Mestre. */
     public Monster findMonster(String id) {
         return id == null ? null : monstersById.get(id);
+    }
+
+    /** Equipamento comum e itens mágicos. */
+    public List<Item> items() {
+        return items;
+    }
+
+    public Item findItem(String id) {
+        return itemsById.get(id);
     }
 
     public Weapon findWeapon(String id) {

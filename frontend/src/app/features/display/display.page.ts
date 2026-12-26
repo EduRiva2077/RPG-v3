@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, exhaustMap, map, of, switchMap, timer } from 'rxjs';
-import { Api } from '../../core/api';
-import { BoardToken, Display } from '../../core/models';
+import { Api, assetUrl } from '../../core/api';
+import { BoardToken, Display, PuzzleStatus } from '../../core/models';
+import { PuzzleFaceComponent } from '../../core/puzzle-face.component';
 import { ultrawide } from '../../core/screen';
 import { BoardComponent } from '../table/board.component';
 import { TurnStripComponent } from '../table/turn-strip.component';
@@ -15,11 +16,11 @@ const REFRESH_MS = 1000;
  */
 @Component({
   selector: 'tebm-display-page',
-  imports: [BoardComponent, TurnStripComponent],
+  imports: [BoardComponent, PuzzleFaceComponent, TurnStripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (state(); as s) {
-      <tebm-board [interactive]="false" [insets]="insets()" [labelSize]="labelSize()" [widthM]="s.widthM" [heightM]="s.heightM"
+      <tebm-board [interactive]="false" [cinematic]="s.view" [insets]="insets()" [labelSize]="labelSize()" [widthM]="s.widthM" [heightM]="s.heightM"
         [terrain]="s.terrain" [mapAssetId]="s.mapAssetId" [gridEnabled]="s.gridEnabled" [tokens]="s.tokens"
         [activeId]="s.activeTokenId" [fogEnabled]="s.fogEnabled" [revealed]="s.revealed" [walls]="s.walls" [props]="s.props" [cue]="s.cue" [looks]="s.looks" />
       @if (wide()) {
@@ -55,6 +56,28 @@ const REFRESH_MS = 1000;
           @if (active(); as t) { <p>Vez de <strong>{{ t.name }}</strong></p> }
         </header>
       }
+      @if (s.puzzle || s.handout) {
+        <div class="stage" [style.left.px]="insets().left" [style.right.px]="insets().right">
+          @if (s.handout; as h) {
+            <article class="card" role="status">
+              <h2>{{ h.title }}</h2>
+              @if (h.subtitle) { <p class="sub">{{ h.subtitle }}</p> }
+              @if (h.text) { <p class="text" [class.long]="h.text.length > 420">{{ h.text }}</p> }
+            </article>
+          } @else if (s.puzzle) {
+            @let p = s.puzzle;
+            <article class="card" role="status" [attr.data-status]="p.status">
+              <h2>{{ p.title }}</h2>
+              @if (p.text) { <p class="text" [class.long]="p.text.length > 420">{{ p.text }}</p> }
+              @if (p.imageAssetId) { <img [src]="assetUrl(p.imageAssetId)" alt="" /> }
+              <tebm-puzzle-face [face]="p" [interactive]="false" />
+              @for (h of p.hints; track $index) { <p class="hint">{{ h }}</p> }
+              @if (outcome[p.status]) { <p class="outcome">{{ outcome[p.status] }}</p> }
+              @else if (p.attemptsLeft !== null) { <p class="sub">{{ p.attemptsLeft === 1 ? 'Resta 1 tentativa' : 'Restam ' + p.attemptsLeft + ' tentativas' }}</p> }
+            </article>
+          }
+        </div>
+      }
     } @else if (!offline()) {
       <p class="waiting">Aguardando o Mestre mostrar uma cena</p>
     }
@@ -70,6 +93,21 @@ const REFRESH_MS = 1000;
     .offline { position: absolute; bottom: 1rem; left: 50%; transform: translateX(-50%); padding: .5rem 1rem; }
     .waiting { display: grid; place-content: center; height: 100%; font: 500 2.4rem var(--display); color: var(--ash); }
     .full { position: absolute; left: 1rem; bottom: 1rem; }
+
+    /* O cartão fica na parte de baixo: a cena continua aparecendo atrás. */
+    .stage { position: absolute; top: 9vh; bottom: 5vh; display: grid; place-items: end center; pointer-events: none; }
+    .card { display: grid; justify-items: center; gap: 1.6vh; max-width: min(100%, 110vh); max-height: 100%; overflow: hidden; padding: 3vh 4vh; border: 1px solid #5a444c; border-radius: 1.4vh;
+      background: #140e11f2; font-size: 2.5vh; line-height: 1.35; text-align: center; animation: arrive .5s ease-out; }
+    .card h2 { font-size: 5.2vh; color: var(--moon); }
+    .card .text { white-space: pre-line; overflow-wrap: anywhere; }
+    .card .long { font-size: 1.9vh; text-align: left; }
+    .card .sub { color: var(--ash); }
+    .card img { max-width: 100%; max-height: 34vh; border-radius: .8vh; }
+    .hint { color: var(--moon); font-style: italic; }
+    .outcome { font: 500 4.4vh/1 var(--display); color: var(--ally); }
+    [data-status=FAILED] .outcome { color: var(--blood-bright); }
+    @keyframes arrive { from { opacity: 0; transform: translateY(2vh); } }
+    @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
 
     /* Tudo nas laterais escala com a altura: é lido da mesa, a metros de distância. */
     .rail { position: absolute; top: 0; bottom: 0; width: 17vw; padding: 3.2vh 1.6vw; overflow: hidden; display: flex; flex-direction: column; }
@@ -117,6 +155,8 @@ export class DisplayPage {
     return (s?.turnOrder ?? []).map((id) => s!.tokens.find((t) => t.id === id)).filter((t): t is BoardToken => !!t);
   });
   readonly party = computed(() => this.state()?.tokens.filter((t) => t.kind !== 'ENEMY') ?? []);
+  readonly assetUrl = assetUrl;
+  readonly outcome: Record<PuzzleStatus, string> = { OPEN: '', SOLVED: 'Resolvido!', FAILED: 'Falharam' };
   private last = '';
 
   constructor() {

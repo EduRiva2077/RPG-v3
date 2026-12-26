@@ -16,7 +16,7 @@
               <strong>{{ i.name }}</strong><span class="muted">{{ i.hint }}</span></button></li>
           } @empty { <li class="entry muted">{{ current().hint }}</li> }
         </ul>
-        @if (editing()) { <button type="button" class="btn new" (click)="reset()">Criar {{ kind() === 'attacks' || kind() === 'powers' ? 'outro' : 'outra' }} {{ current().one }}</button> }
+        @if (editing()) { <button type="button" class="btn new" (click)="reset()">Criar {{ current().feminine ? 'outra' : 'outro' }} {{ current().one }}</button> }
       </section>
 
       <form class="panel" #f="ngForm" (ngSubmit)="save()">
@@ -154,14 +154,18 @@
           }
         }
 
+        @if (isOwn(kind())) {
+          @if (forge(); as all) { <tebm-own-form [kind]="ownKind()" [draft]="own" [forge]="all" /> }
+        } @else {
         <fieldset class="checks">
           <legend>{{ kind() === 'spells' ? 'Está na lista de' : 'Só estas classes podem usar' }} <span class="muted">(nenhuma marcada: {{ kind() === 'weapons' ? 'quem tiver proficiência' : 'todas' }})</span></legend>
-          @for (c of classes(); track c.id) {
+          @for (c of classes(); track c.label) {
             @if (kind() !== 'spells' || c.caster) {
               <label class="check"><input type="checkbox" [checked]="draft.classes.includes(c.label)" (change)="toggleClass(c.label)" /> {{ c.label }}</label>
             }
           }
         </fieldset>
+        }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
         @if (saved()) { <p class="saved" role="status">{{ saved() }}</p> }
         <footer>

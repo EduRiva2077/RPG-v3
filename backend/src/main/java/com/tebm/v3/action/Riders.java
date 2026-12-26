@@ -50,7 +50,7 @@ final class Riders {
             riders.add(new Rider("poderio", "Poderio Divino", greatest ? "3d10" : "2d8", attacker.divinity().damageType(), !greatest, true, false,
                     null, 0));
         }
-        int rogue = character != null ? character.getSheet().levelIn(CharacterClass.LADINO, character.getLevel())
+        int rogue = character != null ? character.outfit().levelIn(CharacterClass.LADINO, character.getLevel())
                 : attacker.getCharacterClass() == CharacterClass.LADINO ? attacker.getLevel() : 0;
         if (rogue > 0 && option.precise() && mode != RollMode.DISADVANTAGE && (mode == RollMode.ADVANTAGE || flanked)) {
             riders.add(new Rider(SNEAK, "Ataque Furtivo", (rogue + 1) / 2 + "d6", type, true, true, true, null, 0));
@@ -58,7 +58,7 @@ final class Riders {
         if (character == null || !option.weapon()) {
             return riders;
         }
-        CharacterSheet s = character.getSheet();
+        CharacterSheet s = character.outfit();
         int level = character.getLevel();
         if (critical && melee) {
             int barbarian = s.levelIn(CharacterClass.BARBARO, level);
@@ -106,7 +106,7 @@ final class Riders {
     /** Menor d20 natural que é crítico. */
     static int criticalFrom(PlayerCharacter character, AttackOption option) {
         int champion = character == null || !option.weapon() ? 0
-                : character.getSheet().levelIn(Subclass.CAMPEAO, character.getLevel());
+                : character.outfit().levelIn(Subclass.CAMPEAO, character.getLevel());
         return champion >= 15 ? 18 : champion >= 3 ? 19 : 20;
     }
 }

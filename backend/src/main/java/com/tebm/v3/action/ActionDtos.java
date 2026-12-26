@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMax;
 import com.tebm.v3.power.Power;
 import com.tebm.v3.board.BoardDtos.BoardResponse;
 import com.tebm.v3.compendium.Spell;
+import com.tebm.v3.item.Item;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -37,7 +38,17 @@ public final class ActionDtos {
 
     /** Opções do token: ataques prontos (armas já calculadas) e magias. */
     public record OptionsResponse(List<AttackOption> attacks, List<SpellOption> spells, Turn turn, List<PowerOption> powers,
-                                  /* criatura do livro com o mesmo nome, ainda não ligada ao token; ou null */ Book book) {
+                                  /* criatura do livro com o mesmo nome, ainda não ligada ao token; ou null */ Book book,
+                                  /* por que cada ação de turno não cabe agora; as que cabem não aparecem */ Map<TurnAction, String> refusals,
+                                  List<ItemOption> items) {
+    }
+
+    /** Item gasto ao usar que o personagem carrega. */
+    public record ItemOption(UUID key, Item item, int quantity, String blocked) {
+    }
+
+    /** amount é a soma dos dados de cura; targetId null usa no próprio personagem. */
+    public record UseItemRequest(@NotNull UUID key, UUID targetId, @Min(1) @Max(999) Integer amount) {
     }
 
     public record Book(String id, String name) {

@@ -95,6 +95,24 @@ public class SceneController {
         return boards.get(sceneId);
     }
 
+    @PutMapping("/scenes/{sceneId}/player-view")
+    public BoardResponse playerView(@PathVariable UUID sceneId, @Valid @RequestBody PlayerView view) {
+        service.setPlayerView(sceneId, view);
+        return boards.get(sceneId);
+    }
+
+    @PutMapping("/scenes/{sceneId}/handout")
+    public BoardResponse handout(@PathVariable UUID sceneId, @Valid @RequestBody Handout handout) {
+        service.setHandout(sceneId, handout);
+        return boards.get(sceneId);
+    }
+
+    @DeleteMapping("/scenes/{sceneId}/handout")
+    public BoardResponse hideHandout(@PathVariable UUID sceneId) {
+        service.setHandout(sceneId, null);
+        return boards.get(sceneId);
+    }
+
     @DeleteMapping("/scenes/{sceneId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID sceneId) {

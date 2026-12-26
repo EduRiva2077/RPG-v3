@@ -33,7 +33,7 @@ public class Powers {
     }
 
     public List<Power> of(PlayerCharacter c) {
-        CharacterSheet s = c.getSheet();
+        CharacterSheet s = c.outfit();
         String casting = CharacterRules.spellAbility(s, c.getLevel(), null);
         return with(s.divinity(), ClassPowers.of(s, c.getLevel(), s.powers().stream().map(arsenal::findPower).filter(Objects::nonNull).toList()),
                 s.abilities(), CharacterRules.proficiency(s, c.getLevel()), casting == null ? "CAR" : casting);

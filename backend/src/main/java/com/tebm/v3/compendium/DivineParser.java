@@ -118,7 +118,7 @@ final class DivineParser {
 
     /** "Monge Divino" pede 20 níveis de monge. */
     private static CharacterClass classOf(String name, String requirement) {
-        Map<String, CharacterClass> classes = Arrays.stream(CharacterClass.values())
+        Map<String, CharacterClass> classes = CharacterClass.official().stream()
                 .collect(Collectors.toMap(c -> SourceText.slug(c.label() + " Divino"), c -> c));
         return requirement == null ? null : classes.get(SourceText.slug(name));
     }

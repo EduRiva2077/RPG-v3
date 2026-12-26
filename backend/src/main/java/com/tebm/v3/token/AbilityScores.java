@@ -30,6 +30,16 @@ public record AbilityScores(
                 Math.max(minimum, intelligence), Math.max(minimum, wisdom), Math.max(minimum, charisma));
     }
 
+    /** A habilidade passa a ser pelo menos este valor, como nos itens que dizem "seu valor de Força é 19". */
+    public AbilityScores raisedTo(String code, int minimum) {
+        return new AbilityScores("FOR".equals(code) ? Math.max(minimum, strength) : strength,
+                "DES".equals(code) ? Math.max(minimum, dexterity) : dexterity,
+                "CON".equals(code) ? Math.max(minimum, constitution) : constitution,
+                "INT".equals(code) ? Math.max(minimum, intelligence) : intelligence,
+                "SAB".equals(code) ? Math.max(minimum, wisdom) : wisdom,
+                "CAR".equals(code) ? Math.max(minimum, charisma) : charisma);
+    }
+
     public int modifier(String code) {
         return modifier(score(code));
     }

@@ -2,12 +2,13 @@ package com.tebm.v3.character;
 
 import com.tebm.v3.token.AbilityScores;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
 /** Classes do Livro do Jogador, capítulo 3. pages são as páginas do PDF em que a classe é descrita. */
-public enum CharacterClass {
+public enum CharacterClass implements ClassTraits {
     BARBARO("Bárbaro", 12, List.of("FOR", "CON"), null, Casting.NONE,
             EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA)), Set.of(), 2, 46, 50),
     BARDO("Bardo", 8, List.of("DES", "CAR"), "CAR", Casting.FULL,
@@ -31,7 +32,9 @@ public enum CharacterClass {
     PALADINO("Paladino", 10, List.of("SAB", "CAR"), "CAR", Casting.HALF,
             EnumSet.allOf(Proficiency.class), Set.of(), 2, 107, 113),
     PATRULHEIRO("Patrulheiro", 10, List.of("FOR", "DES"), "SAB", Casting.HALF,
-            EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA)), Set.of(), 3, 114, 120);
+            EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA)), Set.of(), 3, 114, 120),
+    /** Criada pelo Mestre: os traços vêm da forja, em CustomClass; estes valores só cobrem a falta dela. */
+    PROPRIA("Classe própria", 8, List.of("CON", "CAR"), null, Casting.NONE, EnumSet.noneOf(Proficiency.class), Set.of(), 2, 0, 0);
 
     private static final class Weapons {
         static final Set<String> AGILE = Set.of("besta-de-mao", "espada-longa", "rapieira", "espada-curta");
@@ -52,6 +55,7 @@ public enum CharacterClass {
             case MAGO -> List.of(List.of("INT"));
             case MONGE, PATRULHEIRO -> List.of(List.of("DES", "SAB"));
             case PALADINO -> List.of(List.of("FOR", "CAR"));
+            case PROPRIA -> List.of(List.of());
         };
     }
 
@@ -71,11 +75,9 @@ public enum CharacterClass {
             case CLERIGO, DRUIDA -> EnumSet.of(Proficiency.ARMADURA_LEVE, Proficiency.ARMADURA_MEDIA, Proficiency.ESCUDO);
             case GUERREIRO, PALADINO, PATRULHEIRO -> EnumSet.complementOf(EnumSet.of(Proficiency.ARMADURA_PESADA));
             case MONGE -> EnumSet.of(Proficiency.ARMAS_SIMPLES);
-            case FEITICEIRO, MAGO -> EnumSet.noneOf(Proficiency.class);
+            case FEITICEIRO, MAGO, PROPRIA -> EnumSet.noneOf(Proficiency.class);
         };
     }
-
-    enum Casting { NONE, FULL, HALF, PACT }
 
     /** Espaços por nível de conjurador; a posição 0 é o 1º nível de magia. */
     private static final int[][] FULL_SLOTS = {
@@ -109,25 +111,35 @@ public enum CharacterClass {
         this.lastPage = lastPage;
     }
 
-    /** Quantidade de espaços de magia para cada nível de magia (1 a 9). */
-    public int[] slots(int level) {
-        int[] slots = new int[9];
-        if (level < 1) {
-            return slots;
-        }
-        switch (casting) {
-            case FULL -> System.arraycopy(FULL_SLOTS[level - 1], 0, slots, 0, FULL_SLOTS[level - 1].length);
-            case HALF -> {
-                if (level >= 2) {
-                    int[] row = FULL_SLOTS[(level + 1) / 2 - 1];
-                    System.arraycopy(row, 0, slots, 0, row.length);
+    static int[] slots(Casting casting, int level) {
+        return switch (casting) {
+            case NONE -> new int[9];
+            case FULL -> fullCasterSlots(level);
+            case HALF -> fullCasterSlots(level < 2 ? 0 : (level + 1) / 2);
+            case THIRD -> thirdCasterSlots(level);
+            case PACT -> {
+                int[] slots = new int[9];
+                if (level > 0) {
+                    slots[Math.min(5, (level + 1) / 2) - 1] = level == 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
                 }
+                yield slots;
             }
-            case PACT -> slots[Math.min(5, (level + 1) / 2) - 1] = level == 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
-            default -> {
-            }
-        }
-        return slots;
+        };
+    }
+
+    @Override
+    public Casting casting() {
+        return casting;
+    }
+
+    @Override
+    public String spellList() {
+        return label;
+    }
+
+    /** As do livro; PROPRIA fica de fora. */
+    public static List<CharacterClass> official() {
+        return Arrays.stream(values()).filter(c -> c != PROPRIA).toList();
     }
 
     static int[] fullCasterSlots(int level) {
@@ -142,15 +154,6 @@ public enum CharacterClass {
     /** Cavaleiro Arcano e Trapaceiro Arcano. */
     static int[] thirdCasterSlots(int level) {
         return fullCasterSlots(level < 3 ? 0 : (level + 2) / 3);
-    }
-
-    /** Quantos níveis esta classe soma na tabela de conjurador multiclasse; Magia de Pacto fica à parte. */
-    int casterLevels(int level) {
-        return casting == Casting.FULL ? level : casting == Casting.HALF ? level / 2 : 0;
-    }
-
-    boolean pact() {
-        return casting == Casting.PACT;
     }
 
     /** Ataque Extra. O do Bardo e o do Bruxo dependem de subclasse e invocação: entram na ficha. */
