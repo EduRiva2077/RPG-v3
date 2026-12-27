@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,19 +60,23 @@ public class Compendium {
 
     public Compendium(@Value("${tebm.rules-dir}") Path directory) {
         this.directory = directory;
+        // Os dois livros mais longos não dependem dos outros: são lidos ao mesmo tempo para a mesa abrir antes.
+        CompletableFuture<List<Section>> handbook = CompletableFuture.supplyAsync(() ->
+                BookParser.parse(PLAYERS_HANDBOOK, read("source/livro-do-jogador-5e-2014.md"), 5));
+        CompletableFuture<List<Section>> mastersGuide = CompletableFuture.supplyAsync(() ->
+                BookParser.parse(MASTERS_GUIDE, read("source/guia-do-mestre-5e-2014.md"), 5));
         spells = SpellParser.parse(read("content/magias-phb.md"));
         monsters = MonsterParser.parse(read("source/manual-dos-monstros-5e-2014.md"), spells);
         SourceText gear = read("content/equipamentos.md");
         weapons = WeaponParser.parse(gear);
         items = ItemParser.parse(gear, read("content/itens-magicos-e-tesouros.md"), weapons);
         itemsById = items.stream().collect(Collectors.toMap(Item::id, Function.identity(), (a, b) -> a));
-        // As descrições de magias e criaturas já estão em spells e monsters.
-        sections = BookParser.parse(PLAYERS_HANDBOOK, read("source/livro-do-jogador-5e-2014.md"), 5).stream()
-                .filter(s -> !(s.chapter().startsWith("Capítulo 11") && s.page() >= 213)).toList();
-        guide = BookParser.parse(MASTERS_GUIDE, read("source/guia-do-mestre-5e-2014.md"), 5);
         SourceText gods = read("source/deuses-e-divindades-homebrew.md");
         divineTalents = DivineParser.parse(gods);
         divine = DivineParser.sections(gods, divineTalents);
+        // As descrições de magias e criaturas já estão em spells e monsters.
+        sections = handbook.join().stream().filter(s -> !(s.chapter().startsWith("Capítulo 11") && s.page() >= 213)).toList();
+        guide = mastersGuide.join();
         spellsById = spells.stream().collect(Collectors.toMap(Spell::id, Function.identity(), (a, b) -> a));
         weaponsById = weapons.stream().collect(Collectors.toMap(Weapon::id, Function.identity(), (a, b) -> a));
         monstersById = monsters.stream().collect(Collectors.toMap(Monster::id, Function.identity(), (a, b) -> a));

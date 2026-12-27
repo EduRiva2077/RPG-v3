@@ -59,7 +59,7 @@ export interface Aim {
   templateUrl: './board.component.html',
   styleUrl: './board.component.scss',
   host: {
-    '(wheel)': 'onWheel($event)', '(pointerdown)': 'onDown($event)', '(pointermove)': 'onMove($event)',
+    '(wheel)': 'onWheel($event)', '(pointerdown)': 'onDown($event)',
     '(pointerup)': 'onUp($event)', '(pointercancel)': 'onUp($event)', '(contextmenu)': '(interactive() || filmed()) && $event.preventDefault()',
     '[class.interactive]': 'interactive()', '[class.filmed]': 'filmed()', '[class.aiming]': 'aiming() || !!brush() || !!placing()',
   },
@@ -68,6 +68,8 @@ export class BoardComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly zone = inject(NgZone);
   private readonly boardView = inject(BoardView);
+  /** Trocar a qualidade refaz o canvas: a suavização de bordas só é escolhida ao criá-lo. */
+  readonly light = this.boardView.light;
 
   readonly widthM = input.required<number>();
   readonly heightM = input.required<number>();
@@ -268,6 +270,15 @@ export class BoardComponent {
       observer.observe(this.host);
       destroyRef.onDestroy(() => observer.disconnect());
     });
+    // Fora do Angular: passar o mouse sobre o mapa ou girar a câmera não muda nenhum texto da página.
+    this.zone.runOutsideAngular(() => this.host.addEventListener('pointermove', (e) => {
+      const idle = this.pointers.has(e.pointerId) ? this.orbiting : !this.aiming() && !this.placing();
+      if (idle) {
+        this.onMove(e);
+      } else {
+        this.zone.run(() => this.onMove(e));
+      }
+    }));
     this.raise(destroyRef);
     // Dano e cura sobem da miniatura.
     effect(() => {
@@ -317,7 +328,9 @@ export class BoardComponent {
         try {
           const { Stage } = await import('./stage/stage');
           if (!gone) {
-            made = new Stage(canvas, () => this.place(), () => this.zone.run(() => this.failed.set(true)));
+            made = new Stage(canvas, untracked(this.light), {
+              frame: () => this.place(), lost: () => this.zone.run(() => this.failed.set(true)), heavy: () => this.zone.run(() => this.boardView.ease()),
+            });
             this.zone.run(() => this.stage.set(made));
           }
         } catch (e) {
@@ -347,7 +360,7 @@ export class BoardComponent {
     send((s) => (this.layout(), s.setRough(decodeCells(this.difficult()))));
     send((s) => (this.layout(), this.terrain(), s.setWalls(decodeCells(this.walls()))));
     send((s) => (this.layout(), s.setStroke(this.stroke(), this.brush()?.tone ?? 'light')));
-    send((s) => (this.layout(), s.setProps(this.props(), this.selectedPropId())));
+    send((s) => (this.layout(), s.setProps(this.scenery(), this.selectedPropId())));
     send((s) => s.setPropGhost(this.propGhost()));
     // O rastro vem antes: ao soltar, a miniatura anda pelo caminho que ele mostrava.
     send((s) => {
@@ -367,11 +380,14 @@ export class BoardComponent {
     });
     send((s) => s.setTokens(this.tokens(), {
       activeId: this.activeId(), selectedId: this.selectedId(), targets: this.targets(), draggedId: this.drag()?.tokenId ?? null,
-    }, this.looks()));
+    }, this.outfits()));
     send((s) => s.setArea(this.area()));
     send((s) => s.direct(this.cinematic()));
   }
 
+  /** Cada resposta do backend traz listas novas; as que vieram iguais não refazem o cenário nem as miniaturas. */
+  private readonly scenery = computed(() => this.props(), { equal: sameContent });
+  private readonly outfits = computed(() => this.looks(), { equal: sameContent });
   private readonly layout = computed(() => this.columns() * 10000 + this.rows());
 
   /** A cada quadro, leva nomes, números e medida do arrasto para cima das miniaturas. */
@@ -383,9 +399,8 @@ export class BoardComponent {
     }
     for (const el of Array.from(layer.children) as HTMLElement[]) {
       const id = el.dataset['anchor'];
-      const at = id && stage.anchor(id);
-      if (at) {
-        const p = el.dataset['spot'] === 'label' ? at.front : el.dataset['spot'] === 'top' ? at.top : at.base;
+      const p = id && stage.anchor(id, el.dataset['spot'] as 'base' | 'label' | 'top');
+      if (p) {
         el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
       } else if (el.dataset['x']) {
         const p = stage.screen(Number(el.dataset['x']), Number(el.dataset['y']), 1.7);
@@ -684,6 +699,7 @@ export class BoardComponent {
   }
 }
 
+const sameContent = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const m = (meters: number): string => format.format(meters);
 const signed = (n: number): string => (n < 0 ? `−${-n}` : `+${n}`);

@@ -19,11 +19,11 @@ describe('Director', () => {
 
   it('no combate, segue quem tem a vez e vê o duelo de lado', () => {
     const s = scenario({ activeId: 'a' });
-    const shot = new Director().frame(s, 0, true);
+    const shot = new Director().frame(s, 0, 'still');
     expect([shot.x, shot.z]).toEqual([12.5, 8.5]);
     const duel = Math.atan2(20 - 5, 12 - 5);
     expect(Math.abs(Math.cos(shot.azimuth - duel))).toBeLessThan(0.01);
-    const next = new Director().frame({ ...s, activeId: 'orc' }, 0, true);
+    const next = new Director().frame({ ...s, activeId: 'orc' }, 0, 'still');
     expect(next.x).toBeCloseTo(14); // o adversário mais perto do orc é b
   });
 
@@ -47,5 +47,12 @@ describe('Director', () => {
 
   it('nunca afasta além do mapa inteiro', () => {
     expect(new Director().frame(scenario({ activeId: 'a', reach: (r) => r * 50 }), 0).distance).toBe(60);
+  });
+
+  it('no modo leve troca de plano, mas fica parado entre um e outro', () => {
+    const d = new Director();
+    const first = d.frame(scenario(), 0, 'steady');
+    expect(d.frame(scenario(), 9, 'steady')).toEqual(first);
+    expect(d.frame(scenario(), 20, 'steady')).not.toEqual(first);
   });
 });

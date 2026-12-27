@@ -1,11 +1,25 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, LinearFilter, Material, MeshStandardMaterial, NearestFilter,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, LinearFilter, Material, MeshLambertMaterial, MeshStandardMaterial, NearestFilter,
   RGBAFormat, RepeatWrapping, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 import { CellTest } from '../../../core/cells';
 import { Terrain } from '../../../core/models';
 
 export const SQUARE_M = 1.5;
+
+export type Surface = MeshStandardMaterial | MeshLambertMaterial;
+type Look = Pick<ConstructorParameters<typeof MeshLambertMaterial>[0] & object, 'color' | 'map' | 'bumpMap' | 'bumpScale' | 'vertexColors' | 'side'
+  | 'transparent' | 'opacity' | 'emissive' | 'emissiveIntensity'>;
+
+/** Material que recebe luz. O leve calcula uma iluminação mais simples por pixel, sem brilho nem relevo. */
+export function surface(light: boolean, look: Look, shine: { roughness: number; metalness?: number }): Surface {
+  if (!light) {
+    return new MeshStandardMaterial({ ...look, ...shine });
+  }
+  const { bumpMap, bumpScale, ...plain } = look;
+  return new MeshLambertMaterial(plain);
+}
+
 /** Meia parede: marca o cômodo sem esconder quem está atrás. */
 export const WALL_M = 1.25;
 
@@ -154,7 +168,7 @@ export function wallGeometry(has: CellTest, columns: number, rows: number): Buff
 }
 
 /** Fiadas de pedra; a cor segue o piso da cena. */
-export function wallMaterial(terrain: Terrain): MeshStandardMaterial {
+export function wallMaterial(terrain: Terrain, light: boolean): Surface {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
@@ -179,7 +193,7 @@ export function wallMaterial(terrain: Terrain): MeshStandardMaterial {
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
   const color = { STONE: '#8c8590', FOREST: '#7c8570', PARCHMENT: '#c4a67c' }[terrain];
-  return new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.5, color, roughness: 0.95 });
+  return surface(light, { map, bumpMap: map, bumpScale: 1.5, color }, { roughness: 0.95 });
 }
 
 /** Pontos ao longo do caminho, a cada passo; usados para desenhar o rastro do movimento. */

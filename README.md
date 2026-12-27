@@ -24,6 +24,21 @@ docker compose up --build
 - Backend:  http://localhost:8080  
 - Health:   http://localhost:8080/api/health  
 
+### Computador modesto (i3 de 6ª geração, 8 GB)
+
+- Use `--build` só na primeira vez e depois de atualizar o código. No dia do jogo, basta `docker compose up -d`.
+- No Windows, limite a memória do Docker: crie o arquivo `.wslconfig` na sua pasta de usuário (`C:\Users\voce`) com o texto abaixo e
+  rode `wsl --shutdown` antes de abrir o Docker Desktop. O limite vale para tudo que usa o WSL.
+
+  ```ini
+  [wsl2]
+  memory=3GB
+  swap=2GB
+  ```
+
+- Se a montagem ficar sem memória, faça uma parte por vez: `docker compose build backend` e depois `docker compose build frontend`.
+- Deixe **Leve** ligado. Se o 3D ainda pesar, o botão **3D** troca para a vista de cima, em 2D.
+
 ## Usar a mesa
 
 1. Crie uma campanha e uma cena (piso pronto ou imagem de mapa). Na lista inicial, **Editar** troca o nome da campanha
@@ -53,8 +68,11 @@ docker compose up --build
 
 Arraste o piso para andar pelo mapa, use a roda para aproximar e o botão direito para girar e inclinar a câmera.
 **Ver tudo** volta ao enquadramento. O botão **3D/2D** troca para a vista de cima, inclusive na tela dos jogadores
-aberta no mesmo navegador; sem WebGL, o sistema passa sozinho para o 2D. Em placa de vídeo fraca, a resolução e as
-sombras caem automaticamente.
+aberta no mesmo navegador; sem WebGL, o sistema passa sozinho para o 2D.
+
+**Leve** simplifica luz, sombra e resolução e só redesenha quando algo muda. Vem ligado em placa de vídeo integrada (Intel HD,
+por exemplo) e liga sozinho se a placa não acompanhar o completo; o botão troca e guarda a escolha no navegador. No leve, chamas
+e névoa ficam paradas, e a câmera dos jogadores descansa entre um plano e outro.
 
 As miniaturas e objetos são montados por código em `frontend/src/app/features/table/stage/`, sem modelos de terceiros:
 - **Personagens com ficha** mostram a raça, a classe, a armadura, o escudo e a primeira arma da lista. Com raça "Outra", vale o

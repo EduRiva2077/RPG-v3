@@ -99,7 +99,7 @@ tebm-turn-strip { padding-left: .6rem; }
 .notice { padding: .55rem 1rem; }
 .notice[role=alert] { border-color: var(--blood); }
 
-.zoom { position: absolute; right: .7rem; bottom: .7rem; display: flex; padding: .25rem; .btn { padding-inline: .7rem; } }
+.zoom { position: absolute; right: .7rem; bottom: .7rem; display: flex; padding: .25rem; .btn { padding-inline: .7rem; } [aria-pressed=true] { color: var(--moon); } }
 .loading { display: grid; place-content: center; justify-items: center; gap: 1rem; height: 100%; }
 
 /* Ultrawide: colunas largas ao lado do mapa. Mesma condição de core/screen.ts */

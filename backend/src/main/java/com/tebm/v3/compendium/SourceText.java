@@ -13,6 +13,7 @@ record SourceText(List<Line> lines) {
     record Line(String text, int page) {
     }
 
+    private static final Pattern FOOTER = Pattern.compile("\\d{1,3}");
     private static final Pattern PAGE = Pattern.compile("^## (?:Fonte - )?PDF p\\. (\\d+)$");
 
     static SourceText of(String markdown) {
@@ -26,7 +27,7 @@ record SourceText(List<Line> lines) {
             if (m.matches()) {
                 page = Integer.parseInt(m.group(1));
                 pageStart = true;
-            } else if (pageStart && text.matches("\\d{1,3}")) {
+            } else if (pageStart && FOOTER.matcher(text).matches()) {
                 pageStart = false; // número impresso no rodapé
             } else if (page > 0 && !text.isEmpty() && !text.equals("---")) {
                 pageStart = false;
