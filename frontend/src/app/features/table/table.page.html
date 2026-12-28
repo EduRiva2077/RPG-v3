@@ -235,6 +235,7 @@
   <div class="panel zoom" role="group" aria-label="Zoom">
     <button type="button" class="btn quiet" [attr.aria-pressed]="view.solid()" [title]="view.solid() ? 'Ver de cima, em 2D' : 'Ver em 3D'" (click)="view.set(!view.solid())">{{ view.solid() ? '3D' : '2D' }}</button>
     @if (map.solid()) {
+      <button type="button" class="btn quiet" [attr.aria-pressed]="view.light()" title="3D mais simples, para computador modesto" (click)="view.setLight(!view.light())">Leve</button>
       <button type="button" class="btn quiet" aria-label="Girar para a esquerda" title="Q, ou arraste com o botão direito" (click)="map.rotate(-0.3927)">↺</button>
       <button type="button" class="btn quiet" aria-label="Girar para a direita" title="E, ou arraste com o botão direito" (click)="map.rotate(0.3927)">↻</button>
     }

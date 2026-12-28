@@ -27,6 +27,9 @@ export interface Scenario {
   reach: (radius: number) => number;
 }
 
+/** live balança e troca de plano; steady só troca de plano, para o leve não desenhar sem parar; still faz só o necessário. */
+export type Motion = 'live' | 'steady' | 'still';
+
 /** Por quanto tempo a câmera fica em quem acabou de agir. */
 export const CLOSE_UP_S = 4;
 const SHOT_S = { fight: 12, rest: 18 };
@@ -47,8 +50,7 @@ export class Director {
     this.closeUp = { ids, until: now + CLOSE_UP_S };
   }
 
-  /** still tira o balanço e a troca de planos por tempo: para quem prefere menos movimento ou tem placa fraca. */
-  frame(s: Scenario, now: number, still = false): Pose {
+  frame(s: Scenario, now: number, motion: Motion = 'live'): Pose {
     const { view, full } = s;
     if (view.mode === 'FIXED') {
       return { x: view.x, z: view.y, distance: view.distance, azimuth: view.azimuth, tilt: view.tilt };
@@ -68,8 +70,8 @@ export class Director {
     if (acting) {
       return acting;
     }
-    const shot = still || view.mode === 'TURN' ? 0 : Math.floor((now - this.since) / (active ? SHOT_S.fight : SHOT_S.rest)) % 3;
-    const sway = still || view.mode !== 'AUTO' ? 0 : Math.sin(now * SWAY.speed) * SWAY.reach;
+    const shot = motion === 'still' || view.mode === 'TURN' ? 0 : Math.floor((now - this.since) / (active ? SHOT_S.fight : SHOT_S.rest)) % 3;
+    const sway = motion !== 'live' || view.mode !== 'AUTO' ? 0 : Math.sin(now * SWAY.speed) * SWAY.reach;
     const lean = this.side % 2 ? 1 : -1;
     if (active) {
       const rival = nearestRival(active, s.subjects);

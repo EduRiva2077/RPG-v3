@@ -7,6 +7,9 @@ spring:
     username: ${DB_USERNAME:tebm}
     password: ${DB_PASSWORD:tebm_dev}
     driver-class-name: org.postgresql.Driver
+    # Uma mesa e a tela dos jogadores: poucas conexões e poucas threads atendem com folga e ocupam menos memória.
+    hikari:
+      maximum-pool-size: 4
 
   jpa:
     open-in-view: false
@@ -38,6 +41,10 @@ tebm:
 
 server:
   port: 8080
+  tomcat:
+    threads:
+      max: 12
+      min-spare: 2
 
 management:
   endpoints:

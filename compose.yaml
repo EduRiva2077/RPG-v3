@@ -5,6 +5,8 @@ services:
     image: postgres:17-alpine
     container_name: tebm-v3-db
     restart: unless-stopped
+    # Uma mesa só: menos memória reservada e nada de compilar consultas pequenas.
+    command: ["postgres", "-c", "shared_buffers=48MB", "-c", "max_connections=20", "-c", "jit=off"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tebm}
       POSTGRES_USER: ${POSTGRES_USER:-tebm}

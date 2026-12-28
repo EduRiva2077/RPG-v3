@@ -126,6 +126,54 @@ describe('BoardComponent', () => {
 });
 
 describe('BoardComponent em 3D', () => {
+  afterEach(() => localStorage.clear());
+
+  it('no modo leve, a mesa parada não gasta placa de vídeo', async () => {
+    const view = TestBed.inject(BoardView);
+    view.solid.set(true);
+    view.setLight(true);
+    const fixture = TestBed.createComponent(BoardComponent);
+    (fixture.nativeElement as HTMLElement).style.cssText = 'position:fixed;left:0;top:0;width:640px;height:480px';
+    const torch = { id: 'tocha', type: 'TOCHA', x: 3, y: 3, angle: 0, open: false };
+    for (const [name, value] of Object.entries({ widthM: 30, heightM: 21, terrain: 'STONE', tokens: [hero], activeId: 'hero', props: [torch] })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    for (let i = 0; i < 100 && fixture.componentInstance.solid() && !fixture.componentInstance['stage'](); i++) {
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const stage = fixture.componentInstance['stage']();
+    if (!stage) {
+      pending('Este navegador não tem WebGL.');
+    }
+    fixture.detectChanges();
+    const render = spyOn(stage!['renderer'], 'render').and.callThrough();
+    let still = 0;
+    for (let i = 0, last = -1; i < 60 && still < 8; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      still = render.calls.count() === last ? still + 1 : 0;
+      last = render.calls.count();
+    }
+    expect(still).toBe(8);
+    // A área de uma magia segue a mira sem ser refeita a cada passo do mouse.
+    const cone = { shape: 'CONE', sizeM: 4.5, x: 3, y: 3, angle: 0 };
+    fixture.componentRef.setInput('area', cone);
+    fixture.detectChanges();
+    const print = stage!['overlay'].children[0];
+    fixture.componentRef.setInput('area', { ...cone, x: 6, angle: 90 });
+    fixture.detectChanges();
+    expect(stage!['overlay'].children[0]).toBe(print);
+    expect(stage!['overlay'].position.x).toBe(6);
+    fixture.componentRef.setInput('area', null);
+    fixture.detectChanges();
+    expect(stage!['overlay'].children.length).toBe(0);
+    // Uma lista nova com o mesmo conteúdo não refaz o cenário.
+    const props = spyOn(stage!, 'setProps').and.callThrough();
+    fixture.componentRef.setInput('props', [{ ...torch }]);
+    fixture.detectChanges();
+    expect(props).not.toHaveBeenCalled();
+  }, 20000);
+
   it('escolhe e arrasta a miniatura pelo piso', async () => {
     TestBed.inject(BoardView).solid.set(true);
     const fixture = TestBed.createComponent(BoardComponent);
@@ -171,6 +219,7 @@ describe('BoardComponent em 3D', () => {
 
   it('encena o golpe uma vez e só mostra o dano quando ele chega', async () => {
     TestBed.inject(BoardView).solid.set(true);
+    TestBed.inject(BoardView).setLight(false);
     const fixture = TestBed.createComponent(BoardComponent);
     const host = fixture.nativeElement as HTMLElement;
     host.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:480px';

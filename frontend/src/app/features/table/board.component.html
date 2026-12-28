@@ -1,5 +1,5 @@
 @if (solid()) {
-<canvas #canvas></canvas>
+@for (quality of [light()]; track quality) { <canvas #canvas></canvas> }
 <div #overlay class="overlay" role="group" aria-label="Tabuleiro">
   @for (p of pieces(); track p.t.id) {
     <div class="token" data-spot="base" [attr.data-anchor]="p.t.id" [attr.data-token]="p.t.id" [attr.data-kind]="p.t.kind"

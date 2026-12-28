@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, exhaustMap, map, of, switchMap, timer } from 'rxjs';
+import { catchError, exhaustMap, filter, map, of, switchMap, timer } from 'rxjs';
 import { Api, assetUrl } from '../../core/api';
 import { BoardToken, Display, PuzzleStatus } from '../../core/models';
 import { PuzzleFaceComponent } from '../../core/puzzle-face.component';
@@ -162,6 +162,7 @@ export class DisplayPage {
   constructor() {
     toObservable(this.sceneId).pipe(
       switchMap((id) => timer(0, REFRESH_MS).pipe(
+        filter((n) => !n || !document.hidden),
         exhaustMap(() => this.api.display(id).pipe(map((d) => d ?? null), catchError(() => of('offline' as const)))))),
       takeUntilDestroyed(),
     ).subscribe((next) => {
