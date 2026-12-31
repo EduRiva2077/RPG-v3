@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Ordem de iniciativa: maior resultado primeiro; empate pela Destreza e depois por ordem de criação. */
 public final class TurnOrder {
@@ -17,9 +18,14 @@ public final class TurnOrder {
     }
 
     public static List<Token> of(List<Token> tokens) {
+        return of(tokens, Token::getInitiative);
+    }
+
+    /** A ordem que estas iniciativas dariam, sem mudar os tokens. */
+    static List<Token> of(List<Token> tokens, Function<Token, Integer> initiative) {
         return tokens.stream()
-                .filter(t -> t.getInitiative() != null)
-                .sorted(Comparator.comparing(Token::getInitiative).reversed()
+                .filter(t -> initiative.apply(t) != null)
+                .sorted(Comparator.comparing(initiative).reversed()
                         .thenComparing(t -> -t.getAbilities().dexterity())
                         .thenComparing(Token::getCreatedAt))
                 .toList();
