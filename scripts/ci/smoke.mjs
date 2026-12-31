@@ -79,6 +79,17 @@ async function create() {
   await call('POST', `${scene}/present`);
   const seen = JSON.stringify(await call('GET', '/api/v1/display'));
   assert.ok(seen.includes('Orc') && !seen.includes('"hitPoints":11'), 'a tela dos jogadores mostrou os PV do inimigo');
+  if (process.env.PLAYERS_URL) {
+    const players = async (method, path) => (await fetch(process.env.PLAYERS_URL + path, { method, redirect: 'manual' })).status;
+    assert.equal(await players('GET', '/api/v1/display'), 200);
+    assert.equal(await players('GET', `/api/v1/assets/${image}`), 200);
+    assert.equal(await players('GET', '/exibicao'), 200);
+    for (const [method, path] of [['GET', scene], ['GET', '/api/v1/campaigns'], ['GET', hero], ['POST', `${scene}/undo`], ['DELETE', campaign],
+      ['POST', '/api/v1/display'], ['POST', '/api/v1/assets'], ['GET', '/api/v1/display/../campaigns'], ['GET', '/api/v1/assets/..%2fcampaigns']]) {
+      assert.equal(await players(method, path), 403, `a porta dos jogadores aceitou ${method} ${path}`);
+    }
+    assert.equal(await players('GET', '/mesa/x'), 302);
+  }
   const answer = await call('POST', `${campaign}/oracle`, { question: 'ataque de oportunidade' });
   assert.equal(answer.verdict, 'RULE_FOUND');
   await call('POST', `${scene}/combat/start`, { initiatives: {} }, 409);

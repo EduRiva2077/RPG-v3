@@ -12,6 +12,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,7 +162,9 @@ class BoardFlowTests {
 
     @Test
     void uploadsAcceptOnlyRealImages() throws Exception {
-        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0};
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), "png", out);
+        byte[] png = out.toByteArray();
         MockHttpServletResponse ok = mvc.perform(multipart("/api/v1/assets")
                 .file(new MockMultipartFile("file", "mapa.png", "image/png", png))).andReturn().getResponse();
         assertThat(ok.getStatus()).isEqualTo(201);

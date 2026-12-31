@@ -172,10 +172,19 @@ Também: o bônus da cobertura na resistência de Destreza, espremer-se em espa�
 sempre dá a desvantagem; troque em **Vantagem** quando a fonte não estiver à vista) e um teste de concentração por fonte de dano (o
 sistema guarda só o de CD mais alta). Os testes em `backend/src/test/java/com/tebm/v3/rules` citam a página do livro de cada regra.
 
-Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` no `.env`
-(ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
+## Outros aparelhos na rede
 
-> Não há login: quem alcança a porta 4200 pode editar a mesa. Use só em rede de confiança.
+Por padrão, tudo atende só no computador do Mestre, inclusive o banco. Para liberar, crie o `.env` e rode `docker compose up -d`:
+
+- **Tela dos jogadores em uma TV ou celular:** `JOGADORES_HOST=0.0.0.0` e abra `http://IP-DO-NOTEBOOK:4201`. Essa porta só mostra a cena
+  escolhida pelo Mestre: não tem mesa, fichas nem comandos.
+- **Mesa do Mestre em outro aparelho:** `MESA_HOST=0.0.0.0` e o endereço em `ALLOWED_ORIGINS`
+  (ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
+
+> Não há login: quem alcança a porta 4200 pode editar a mesa. Abra-a só em rede de confiança.
+>
+> A névoa esconde o mapa na tela, mas a imagem enviada chega inteira ao aparelho: quem souber mexer nas ferramentas do navegador
+> consegue vê-la.
 
 ## Backup e restauração
 

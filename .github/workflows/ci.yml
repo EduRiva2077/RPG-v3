@@ -95,7 +95,7 @@ jobs:
       - name: Instalação limpa
         run: |
           $LAB up -d --build --wait --wait-timeout 600
-          node scripts/ci/smoke.mjs create "$URL" limpa.json
+          PLAYERS_URL=http://localhost:14201 node scripts/ci/smoke.mjs create "$URL" limpa.json
       - name: Os dados sobrevivem a um reinício
         run: |
           $LAB down
