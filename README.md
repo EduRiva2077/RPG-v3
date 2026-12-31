@@ -253,6 +253,8 @@ cd backend && mvn test
 docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml up -d --build --wait
 node scripts/ci/smoke.mjs create http://localhost:14200 estado.json
 node scripts/ci/smoke.mjs check  http://localhost:14200 estado.json
+# Uma sessão inteira no navegador; precisa de playwright-core (veja o começo do arquivo)
+node scripts/ci/sessao.mjs   http://localhost:14200
 ```
 
 ## Documentação
