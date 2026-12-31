@@ -1,5 +1,5 @@
 import { ConeGeometry, IcosahedronGeometry, LatheGeometry, Vector2 } from 'three';
-import { Model, Sculpt, hash } from './sculpt';
+import { Model, Sculpt, hash, unload } from './sculpt';
 
 const STONE = '#77727a';
 const STONE_DARK = '#58545c';
@@ -17,6 +17,8 @@ export interface PropLook {
 }
 
 const cache = new Map<string, PropLook>();
+
+export const unloadScenery = () => unload([...cache.values()].map((look) => look.model));
 
 /** Cada objeto colocado sorteia a sua variação pelo id e fica com ela; o que ainda está na mão mostra a primeira. */
 export function variant(p: { type: string; id?: string }): number {
