@@ -1,4 +1,4 @@
-// Uma sessão inteira no navegador, com o Mestre e a tela dos jogadores. Cria uma campanha: use só na mesa de laboratório.
+// Uma sessão inteira no navegador, com o Mestre e a tela dos jogadores. Cria uma campanha: use só na mesa de laboratório, com os livros.
 //   npm install --no-save playwright-core
 //   CHROME_BIN=/caminho/do/chrome node scripts/ci/sessao.mjs http://localhost:14200
 import { chromium } from 'playwright-core';

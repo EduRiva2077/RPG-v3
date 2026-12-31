@@ -116,6 +116,8 @@ jobs:
           $ANTES up -d --build --wait --wait-timeout 600
           node scripts/ci/smoke.mjs create "$URL" anterior.json
           $ANTES down
+          # Versões até a 747628b traziam os livros; quem atualiza leva os seus para a pasta nova.
+          if git cat-file -e "$antes:docs/rules/source" 2>/dev/null; then git archive "$antes:docs/rules" source content | tar -x -C livros; fi
           $LAB up -d --build --wait --wait-timeout 600
           node scripts/ci/smoke.mjs check "$URL" anterior.json
       - name: Registros dos contêineres

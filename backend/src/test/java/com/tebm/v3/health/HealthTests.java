@@ -1,7 +1,9 @@
 package com.tebm.v3.health;
 
 import com.tebm.v3.TableTest;
+import com.tebm.v3.compendium.Compendium;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -26,7 +28,12 @@ class HealthTests {
                     .doesNotContain("jdbc", "H2", "PostgreSQL", "target", "components");
         }
         assertThat(mvc.perform(get("/api/health")).andReturn().getResponse().getContentAsString())
-                .containsPattern("\"oracle\":\"(READY|LOADING)\"");
+                .containsPattern("\"oracle\":\"(READY|LOADING|NO_BOOKS)\"");
+    }
+
+    @Test
+    void missingBooksAreNoticed(@TempDir Path empty) {
+        assertThat(new Compendium(empty).isIncomplete()).isTrue();
     }
 
     @Test

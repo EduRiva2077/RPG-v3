@@ -1,5 +1,6 @@
 package com.tebm.v3.divine;
 
+import com.tebm.v3.NeedsBooks;
 import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,6 +36,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void legendaryActionsComeBackOnTheCreaturesTurnAndBreathWaitsForTheDie() throws Exception {
         String dragon = creature("dragao-vermelho-adulto", 5.25, "");
         String hero = creature("cavaleiro", 8.25, "");
@@ -54,6 +56,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void theBlowPointsToItsEffectAndOldTokensAdoptTheBook() throws Exception {
         String attacks = ",\"attacks\":[{\"name\":\"Garras\",\"reachM\":1.5,\"attackBonus\":4,\"dice\":\"2d4\",\"damageBonus\":2,\"damageType\":\"cortante\"}]";
         String hero = creature("cavaleiro", 3.75, "");
@@ -73,6 +76,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void creaturesCastWithTheirOwnSlotsAndLevel() throws Exception {
         String lich = creature("lich", 5.25, ",\"spells\":[\"bola-de-fogo\",\"raio-de-gelo\"]");
         String target = creature("cavaleiro", 14.25, "");
@@ -89,6 +93,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void divineRankIsOptInAndNeedsRequirements() throws Exception {
         call(HttpMethod.PUT, campaign, 200, "{\"name\":\"Deuses\",\"divineRules\":false}");
         assertThat(place(god(5, ""), 409).get("detail").asText()).contains("Ligue Deuses e Divindades");

@@ -161,7 +161,7 @@ talentos pedem. O posto não muda o dano dos ataques prontos do bloco.
 
 ### Regras
 
-Ao iniciar, o backend lê os textos em `docs/rules/source`: magias, monstros, armas e o Livro do Jogador em seções.
+Ao iniciar, o backend lê os textos da pasta `livros`: magias, monstros, armas e o Livro do Jogador em seções.
 O sistema aplica resistências, imunidades e vulnerabilidades, exaustão, efeitos temporários (fúria, bênção…),
 multiclasse e os poderes de classe e subclasse com seus usos por descanso. Em cada caso o Mestre pode trocar o
 resultado: defesas do alvo, vantagem, cobertura, usos gastos e efeitos ativos.
@@ -171,6 +171,20 @@ formas animais (entram como PV temporários), cobertura dada por objetos e pared
 Também: o bônus da cobertura na resistência de Destreza, espremer-se em espaço apertado, de quem vem o medo do amedrontado (o sistema
 sempre dá a desvantagem; troque em **Vantagem** quando a fonte não estiver à vista) e um teste de concentração por fonte de dano (o
 sistema guarda só o de CD mais alta). Os testes em `backend/src/test/java/com/tebm/v3/rules` citam a página do livro de cada regra.
+
+## Livros
+
+Os textos dos livros não fazem parte do repositório: ficam na pasta `livros`, só no computador do Mestre. Sem eles a mesa abre e avisa,
+mas magias, bestiário, itens e Oráculo ficam vazios.
+
+**Quem já usava a mesa:** o `git pull` desta versão tira os livros da pasta antiga. Recupere-os no PowerShell, na pasta do projeto:
+
+```powershell
+git archive --format=zip -o livros.zip 747628b:docs/rules source content
+Expand-Archive livros.zip -DestinationPath livros -Force
+```
+
+Guarde uma cópia da pasta `livros` fora do projeto: o backup da mesa não a inclui.
 
 ## Outros aparelhos na rede
 

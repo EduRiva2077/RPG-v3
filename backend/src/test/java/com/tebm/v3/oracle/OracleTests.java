@@ -1,5 +1,6 @@
 package com.tebm.v3.oracle;
 
+import com.tebm.v3.NeedsBooks;
 import com.tebm.v3.TableTest;
 import com.tebm.v3.campaign.CampaignService;
 import com.tebm.v3.campaign.CampaignDtos.CampaignRequest;
@@ -50,6 +51,7 @@ class OracleTests {
             quantos itens posso sintonizar?                     | Sintonização                | 137
             lutar montado em um cavalo                          | Combate Montado             | 198
             """)
+    @NeedsBooks
     void quotesTheRightPage(String question, String title, int page) {
         var best = oracle.ask(campaign, question).passages().getFirst();
         assertThat(best.title()).isEqualTo(title);
@@ -58,6 +60,7 @@ class OracleTests {
     }
 
     @Test
+    @NeedsBooks
     void saysWhenTheBooksDoNotAnswer() {
         assertThat(oracle.ask(campaign, "Posso hackear o computador do dragão?").verdict()).isEqualTo(Verdict.NOT_FOUND);
         assertThat(oracle.ask(campaign, "Quanto custa uma pizza na taverna?").verdict()).isEqualTo(Verdict.NOT_FOUND);

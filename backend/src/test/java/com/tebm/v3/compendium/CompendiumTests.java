@@ -1,5 +1,7 @@
 package com.tebm.v3.compendium;
 
+import com.tebm.v3.Books;
+import com.tebm.v3.NeedsBooks;
 import com.tebm.v3.divine.DivineTalent;
 import com.tebm.v3.power.Pool;
 import com.tebm.v3.power.Power;
@@ -11,10 +13,11 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Confere a leitura de docs/rules contra valores conhecidos dos livros. */
+/** Confere a leitura dos livros contra valores conhecidos dos livros. */
+@NeedsBooks
 class CompendiumTests {
 
-    private static final Compendium BOOKS = new Compendium(Path.of("../docs/rules"));
+    private static final Compendium BOOKS = new Compendium(Books.FOLDER);
 
     @Test
     void readsGearAndMagicItems() {

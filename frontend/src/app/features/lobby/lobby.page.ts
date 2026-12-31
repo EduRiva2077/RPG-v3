@@ -32,6 +32,10 @@ const STARTUP_MS = 5 * 60_000;
             : 'O sistema continua indisponível. Confira no terminal com docker compose ps; esta página segue tentando.' }}</p>
         }
 
+        @if (noBooks()) {
+          <p class="error books" role="alert">Faltam livros na pasta <strong>livros</strong>: magias, bestiário, itens e Oráculo ficam incompletos. O README explica como recuperá-los.</p>
+        }
+
         <section class="panel" aria-label="Campanhas">
           @if (campaigns(); as list) {
             <ul class="entries">
@@ -77,6 +81,7 @@ const STARTUP_MS = 5 * 60_000;
     form.rename { flex: 1; flex-wrap: wrap; margin: 0; max-width: none; padding: .55rem 0 .55rem .6rem; }
     .rename > input { flex: 1; min-width: 0; }
     .rename .check { order: 1; flex-basis: 100%; }
+    .books { max-width: 38rem; }
     p.entry { padding: .9rem 1.1rem; }
     @media (max-width: 32rem) {
       form { flex-direction: column; }
@@ -94,6 +99,7 @@ export class LobbyPage {
   readonly error = signal('');
   /** Sem resposta do sistema: iniciando ou parado. */
   readonly waiting = signal<'STARTING' | 'DOWN' | null>(null);
+  readonly noBooks = signal(false);
   readonly editing = signal<string | null>(null);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   name = '';
@@ -118,6 +124,7 @@ export class LobbyPage {
       next: (list) => {
         this.waiting.set(null);
         this.campaigns.set(list);
+        this.api.health().subscribe({ next: (h) => this.noBooks.set(h.oracle === 'NO_BOOKS'), error: () => undefined });
       },
       error: (e) => this.error.set(errorMessage(e)),
     });

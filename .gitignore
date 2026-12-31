@@ -34,3 +34,6 @@ Thumbs.db
 # ── Livros e PDFs pessoais (nunca versionar) ────────────────
 .docs/
 *.pdf
+/livros/*
+!/livros/LEIA-ME.md
+/livros.zip

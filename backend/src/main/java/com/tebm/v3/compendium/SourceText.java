@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Um arquivo de docs/rules como linhas que sabem de que página do PDF vieram. */
+/** Um livro como linhas que sabem de que página do PDF vieram. */
 record SourceText(List<Line> lines) {
 
     record Line(String text, int page) {

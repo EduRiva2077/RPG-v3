@@ -1,5 +1,6 @@
 package com.tebm.v3.integrity;
 
+import com.tebm.v3.NeedsBooks;
 import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -72,6 +73,7 @@ class IntegrityTests {
     // ── Mochila ──────────────────────────────────────────────
 
     @Test
+    @NeedsBooks
     void aFullPileOverflowsIntoAnother() throws Exception {
         carry(ana, 10);
         carry(bia, 9995);
@@ -87,6 +89,7 @@ class IntegrityTests {
     }
 
     @Test
+    @NeedsBooks
     void partialGiftsKeepTheTotalAndInvalidOnesChangeNothing() throws Exception {
         carry(ana, 10);
         give(ana, bia, 4, 200);
@@ -103,6 +106,7 @@ class IntegrityTests {
     }
 
     @Test
+    @NeedsBooks
     void aFullBagRefusesTheWholeGift() throws Exception {
         carry(ana, 10);
         carry(bia, 9995);
@@ -116,6 +120,7 @@ class IntegrityTests {
     }
 
     @Test
+    @NeedsBooks
     void twoGiftsOfTheSameItemAtOnceNeverDuplicateIt() throws Exception {
         String caio = create(campaign, "Caio");
         for (int round = 0; round < 8; round++) {
@@ -167,6 +172,7 @@ class IntegrityTests {
     }
 
     @Test
+    @NeedsBooks
     void undoingAPotionKeepsWhatChangedHandsAfterwards() throws Exception {
         String a = place(ana, 0.75, 0.75);
         call(HttpMethod.POST, scene + "/tokens/" + a + "/hit-points", 200, "{\"delta\":-20,\"magical\":false}");
@@ -199,6 +205,7 @@ class IntegrityTests {
     }
 
     @Test
+    @NeedsBooks
     void everyTableActionComesBackWithUndo() throws Exception {
         String a = place(ana, 0.75, 0.75);
         String b = place(bia, 6.75, 0.75);

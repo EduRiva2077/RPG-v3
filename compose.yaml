@@ -41,7 +41,7 @@ services:
       CODESPACE_NAME: ${CODESPACE_NAME:-codespace}
     volumes:
       - tebm_assets:/data/assets
-      - ./docs/rules:/rules:ro
+      - ./livros:/rules:ro
     depends_on:
       database:
         condition: service_healthy

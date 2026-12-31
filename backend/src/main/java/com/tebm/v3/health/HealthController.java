@@ -1,5 +1,6 @@
 package com.tebm.v3.health;
 
+import com.tebm.v3.compendium.Compendium;
 import com.tebm.v3.oracle.OracleService;
 import org.springframework.boot.actuate.health.HealthEndpoint;
 import org.springframework.boot.actuate.health.Status;
@@ -17,23 +18,25 @@ public class HealthController {
 
     public enum Table { UP, DOWN }
 
-    public enum Oracle { READY, LOADING }
+    public enum Oracle { READY, LOADING, NO_BOOKS }
 
     public record HealthResponse(Table status, Oracle oracle) {
     }
 
     private final HealthEndpoint health;
     private final OracleService oracle;
+    private final Compendium books;
 
-    public HealthController(HealthEndpoint health, OracleService oracle) {
+    public HealthController(HealthEndpoint health, OracleService oracle, Compendium books) {
         this.health = health;
         this.oracle = oracle;
+        this.books = books;
     }
 
     @GetMapping("/api/health")
     public ResponseEntity<HealthResponse> health() {
         boolean ready = Status.UP.equals(health.healthForPath("readiness").getStatus());
         return ResponseEntity.status(ready ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
-                .body(new HealthResponse(ready ? Table.UP : Table.DOWN, oracle.isReady() ? Oracle.READY : Oracle.LOADING));
+                .body(new HealthResponse(ready ? Table.UP : Table.DOWN, books.isIncomplete() ? Oracle.NO_BOOKS : oracle.isReady() ? Oracle.READY : Oracle.LOADING));
     }
 }

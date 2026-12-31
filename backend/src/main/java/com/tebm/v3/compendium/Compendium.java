@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Conteúdo dos livros, lido de docs/rules ao iniciar. Os arquivos são a única fonte: nada do texto é
+ * Conteúdo dos livros, lido da pasta livros ao iniciar. Os arquivos são a única fonte: nada do texto é
  * copiado para o código nem para o banco. Sem a pasta, a mesa funciona, só que com o compêndio vazio.
  */
 @Component
@@ -45,6 +45,7 @@ public class Compendium {
     public static final String INVOCATIONS = "Invocações Místicas";
 
     private final Path directory;
+    private volatile boolean incomplete;
     private final List<Spell> spells;
     private final List<Monster> monsters;
     private final List<Weapon> weapons;
@@ -88,6 +89,7 @@ public class Compendium {
     private SourceText read(String file) {
         Path path = directory.resolve(file);
         if (!Files.isRegularFile(path)) {
+            incomplete = true;
             LOG.warn("Arquivo de regras ausente: {}", path.toAbsolutePath().normalize());
             return SourceText.of("");
         }
@@ -96,6 +98,11 @@ public class Compendium {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Falta algum livro na pasta: parte do compêndio está vazia. */
+    public boolean isIncomplete() {
+        return incomplete;
     }
 
     public List<Spell> spells() {

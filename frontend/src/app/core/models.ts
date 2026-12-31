@@ -756,8 +756,8 @@ export const TERRAINS: { id: Terrain; label: string }[] = [
   { id: 'PARCHMENT', label: 'Pergaminho' },
 ];
 
-/** oracle LOADING: a mesa já funciona, e os livros ainda estão sendo preparados. */
+/** oracle LOADING: a mesa já funciona, e os livros ainda estão sendo preparados. NO_BOOKS: falta algum na pasta livros. */
 export interface Health {
   status: 'UP' | 'DOWN';
-  oracle: 'READY' | 'LOADING';
+  oracle: 'READY' | 'LOADING' | 'NO_BOOKS';
 }

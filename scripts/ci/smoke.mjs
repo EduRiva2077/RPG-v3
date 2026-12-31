@@ -53,13 +53,15 @@ async function snapshot({ campaign, scene, hero, image }) {
 async function create() {
   assert.match(await call('GET', '/'), /<tebm-root|<app-root/, 'o Nginx não serviu a página');
   const campaign = `/api/v1/campaigns/${(await call('POST', '/api/v1/campaigns', { name: 'Laboratório BloodMoon' }, 201)).id}`;
+  // Sem os livros, como na CI, não há armas, poções nem Oráculo para conferir.
+  const books = (await call('GET', '/api/health')).oracle !== 'NO_BOOKS';
   const upload = new FormData();
   upload.append('file', new Blob([png()], { type: 'image/png' }), 'mapa.png');
   const image = (await call('POST', '/api/v1/assets', upload, 201)).id;
   const scene = `/api/v1/scenes/${(await call('POST', `${campaign}/scenes`,
     { name: 'Cripta', mapAssetId: image, terrain: 'STONE', widthM: 30, heightM: 21, gridEnabled: true }, 201)).id}`;
   const sheet = (name, characterClass) => ({ level: 3, experience: 0, sheet: { name, characterClass, icon: 'sword', maxHitPoints: 28, speedM: 9,
-    weapons: ['espada-longa'], abilities: { strength: 16, dexterity: 12, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 } } });
+    weapons: books ? ['espada-longa'] : [], abilities: { strength: 16, dexterity: 12, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 } } });
   const heroId = (await call('POST', `${campaign}/characters`, sheet('Ana', 'GUERREIRO'), 201)).id;
   const hero = `/api/v1/characters/${heroId}`;
   const last = (b) => b.tokens.at(-1).id;
@@ -67,7 +69,7 @@ async function create() {
   const orc = last(await call('POST', `${scene}/tokens`, { x: 2.25, y: 0.75, sheet: { name: 'Orc', kind: 'ENEMY', size: 'MEDIUM', icon: 'skull',
     hidden: false, maxHitPoints: 15, armorClass: 13, speedM: 9, level: 0, proficiencyBonus: 2,
     abilities: { strength: 16, dexterity: 12, constitution: 16, intelligence: 7, wisdom: 11, charisma: 10 } } }, 201));
-  await call('POST', `${hero}/inventory`, { itemId: 'item-pocao-de-cura', quantity: 3 });
+  if (books) await call('POST', `${hero}/inventory`, { itemId: 'item-pocao-de-cura', quantity: 3 });
   await call('POST', `${scene}/puzzles`, { title: 'Porta da Lua', kind: 'ENIGMA', answers: ['lua'] }, 201);
   await call('POST', `${campaign}/rulings`, { title: 'Beber poção', ruling: 'Custa uma ação bônus nesta campanha.' }, 201);
   await call('POST', `${scene}/combat/start`, { initiatives: { [ana]: 18, [orc]: 9 } });
@@ -91,7 +93,7 @@ async function create() {
     assert.equal(await players('GET', '/mesa/x'), 302);
   }
   const answer = await call('POST', `${campaign}/oracle`, { question: 'ataque de oportunidade' });
-  assert.equal(answer.verdict, 'RULE_FOUND');
+  assert.equal(answer.verdict, books ? 'RULE_FOUND' : 'NOT_FOUND');
   await call('POST', `${scene}/combat/start`, { initiatives: {} }, 409);
   const refs = { campaign, scene, hero, image };
   return { refs, state: await snapshot(refs) };
