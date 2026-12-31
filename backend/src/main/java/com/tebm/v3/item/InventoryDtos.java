@@ -16,9 +16,9 @@ public final class InventoryDtos {
     public record AddItemRequest(@NotBlank @Size(max = 80) String itemId, @Min(1) @Max(999) int quantity) {
     }
 
-    public record ChangeItemRequest(@Min(1) @Max(9999) int quantity, boolean equipped, boolean attuned, @Size(max = 500) String notes) {
+    public record ChangeItemRequest(@Min(1) @Max(InventoryEntry.MAX_QUANTITY) int quantity, boolean equipped, boolean attuned, @Size(max = 500) String notes) {
     }
 
-    public record GiveItemRequest(@NotNull UUID characterId, @Min(1) @Max(9999) int quantity) {
+    public record GiveItemRequest(@NotNull UUID characterId, @Min(1) @Max(InventoryEntry.MAX_QUANTITY) int quantity) {
     }
 }
