@@ -1,16 +1,15 @@
 package com.tebm.v3.character;
 
+import com.tebm.v3.NeedsBooks;
+import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -19,17 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /** Ficha persistente, regras de classe, XP e forja pela API. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:mastercharacterdb;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "tebm.assets-dir=target/test-assets"
-})
+@TableTest
 class MasterRulesTests {
 
     @Autowired
@@ -47,6 +36,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void rageAddsDamageHalvesBladesAndForbidsSpells() throws Exception {
         String brute = place(create("Grom", "BARBARO", 5, STRONG + ",\"weapons\":[\"machado-grande\"]"), 0.75, 0.75);
         String orc = enemy("Orc", 2.25, 0, 60);
@@ -76,6 +66,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void sneakAttackIsPartOfTheDamageOncePerTurn() throws Exception {
         String rogue = place(create("Nix", "LADINO", 5, "\"weapons\":[\"rapieira\"]"), 0.75, 0.75);
         place(create("Bran", "GUERREIRO", 5, ""), 3.75, 0.75);
@@ -92,6 +83,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void defensesSplitMixedDamageAndTheMasterCanOverride() throws Exception {
         String sword = call(HttpMethod.POST, campaign + "/homebrew/weapons", 201, """
                 {"name":"Espada em Chamas","martial":true,"dice":"1d8","damageType":"cortante","extraDice":"1d6",
@@ -130,6 +122,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void poolsAreSharedSpentAndRecoveredByTheRightRest() throws Exception {
         String fighter = place(create("Bran", "GUERREIRO", 5, "\"weapons\":[\"espada-longa\"],\"subclass\":\"Mestre de Batalha\""), 0.75, 0.75);
         String orc = enemy("Orc", 2.25, 0, 90);
@@ -153,6 +146,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void divinePowersHealSmiteAndTurn() throws Exception {
         String paladin = place(create("Aldo", "PALADINO", 5, "\"weapons\":[\"espada-longa\"],\"subclass\":\"Juramento de Devoção\""), 0.75, 0.75);
         String ally = place(create("Bran", "GUERREIRO", 5, ""), 0.75, 2.25);
@@ -174,6 +168,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void multiclassCombinesHitDiceSlotsAndProficiencies() throws Exception {
         String extra = "\"otherClasses\":[{\"characterClass\":\"MAGO\",\"level\":3}],\"spells\":[\"bola-de-fogo\"]";
         assertThat(refused("CLERIGO", extra)).contains("Bola de Fogo é de 3º nível; Mago de nível 3 chega ao 2º");
@@ -197,6 +192,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void featuresAndNumbersFollowTheSubclass() throws Exception {
         String champion = create("Bran", "GUERREIRO", 7, "\"subclass\":\"Campeão\",\"weapons\":[\"espada-longa\"]");
         String features = call(HttpMethod.GET, "/api/v1/characters/" + champion + "/features", 200, "").toString();
@@ -248,6 +244,7 @@ class MasterRulesTests {
     }
 
     @Test
+    @NeedsBooks
     void wallsAndDoorsStopStepsAndSight() throws Exception {
         String hero = place(create("Bran", "GUERREIRO", 5, "\"weapons\":[\"arco-longo\"]"), 0.75, 0.75);
         String orc = enemy("Orc", 6.75, 0, 40);

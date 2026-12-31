@@ -518,12 +518,8 @@ public class ActionService {
         if (spell.saveAbility() == null) {
             return new SpellTarget(t.getId(), t.getName(), null, false, null, factor);
         }
-        boolean physical = spell.saveAbility().equals("FOR") || spell.saveAbility().equals("DES");
-        boolean autoFail = physical && (t.getHitPoints() == 0 || t.getConditions().stream().anyMatch(c ->
-                c == Condition.ATORDOADO || c == Condition.INCONSCIENTE || c == Condition.PARALISADO
-                        || c == Condition.PETRIFICADO));
-        String note = autoFail ? "Falha automática" : AttackRules.saveNote(t, spell.saveAbility(), true);
-        return new SpellTarget(t.getId(), t.getName(), t.saveBonus(spell.saveAbility()), autoFail, note, factor);
+        return new SpellTarget(t.getId(), t.getName(), t.saveBonus(spell.saveAbility()), AttackRules.autoFail(t, spell.saveAbility()),
+                AttackRules.saveNote(t, spell.saveAbility(), true), factor);
     }
 
     /** Dados da magia no nível em que está sendo conjurada. */

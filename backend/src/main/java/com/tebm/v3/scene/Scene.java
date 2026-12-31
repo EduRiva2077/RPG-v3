@@ -13,6 +13,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -100,6 +101,10 @@ public class Scene {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Duas gravações simultâneas: a segunda é recusada em vez de apagar a primeira. */
+    @Version
+    private Long version;
 
     protected Scene() {
     }

@@ -3,6 +3,8 @@ package com.tebm.v3.chronicle;
 import com.tebm.v3.character.CharacterRepository;
 import com.tebm.v3.character.PlayerCharacter;
 import com.tebm.v3.common.RuleViolationException;
+import com.tebm.v3.item.InventoryEntry;
+import com.tebm.v3.item.Packing;
 import com.tebm.v3.puzzle.Puzzle;
 import com.tebm.v3.scene.CellSet;
 import com.tebm.v3.scene.Scene;
@@ -13,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Memória da luta: registra o que aconteceu e desfaz a última ação. */
 @Service
@@ -39,23 +43,28 @@ public class ChronicleService {
 
     /** round é a rodada em que a linha aparece: em mudanças de turno, a que está começando. */
     public void record(Scene scene, int round, String message, List<Token> tokens) {
-        save(scene, round, message, tokens, null, null, null);
+        save(scene, round, message, tokens, null, null, null, null);
     }
 
     /** Para mudanças de névoa, terreno, paredes e objetos. */
     public void recordCells(Scene scene, String message) {
-        save(scene, scene.getRound(), message, List.of(), cells(scene), null, null);
+        save(scene, scene.getRound(), message, List.of(), cells(scene), null, null, null);
     }
 
     /** Para puzzles, que também podem abrir portas. */
     public void recordPuzzles(Scene scene, String message) {
-        save(scene, scene.getRound(), message, List.of(), cells(scene), scene.getPuzzles(), null);
+        save(scene, scene.getRound(), message, List.of(), cells(scene), scene.getPuzzles(), null, null);
     }
 
     /** Para itens gastos na mesa: desfazer devolve o item. */
-    public void recordItem(Scene scene, String message, PlayerCharacter owner, List<Token> tokens) {
-        save(scene, scene.getRound(), message, tokens, null, null,
-                new PreviousState.Carried(owner.getId(), owner.getSheet().inventory()));
+    public void recordItem(Scene scene, String message, PlayerCharacter owner, InventoryEntry used, List<Token> tokens) {
+        save(scene, scene.getRound(), message, tokens, null, null, new PreviousState.Carried(owner.getId(), null, used), null);
+    }
+
+    /** O começo do combate mexe em todos: guarda também a iniciativa que cada um tinha. */
+    public void recordStart(Scene scene, String message, List<Token> all) {
+        save(scene, 1, message, all, null, null, null, all.stream().filter(t -> t.getInitiative() != null)
+                .collect(Collectors.toMap(Token::getId, Token::getInitiative)));
     }
 
     private static PreviousState.Cells cells(Scene scene) {
@@ -64,9 +73,9 @@ public class ChronicleService {
     }
 
     private void save(Scene scene, int round, String message, List<Token> tokens, PreviousState.Cells cells,
-                      List<Puzzle> puzzles, PreviousState.Carried carried) {
+                      List<Puzzle> puzzles, PreviousState.Carried carried, Map<UUID, Integer> initiatives) {
         entries.save(new ChronicleEntry(scene.getId(), round, message, new PreviousState(
-                scene.getRound(), scene.getActiveTokenId(), tokens.stream().map(Token::state).toList(), cells, puzzles, carried)));
+                scene.getRound(), scene.getActiveTokenId(), tokens.stream().map(Token::state).toList(), cells, puzzles, carried, initiatives)));
     }
 
     public List<ChronicleEntry> latest(UUID sceneId) {
@@ -82,6 +91,9 @@ public class ChronicleService {
         PreviousState previous = last.getPrevious();
         scene.setTurn(previous.round(), previous.activeTokenId());
         previous.tokens().forEach(state -> tokens.require(sceneId, state.id()).restore(state));
+        if (previous.initiatives() != null) {
+            tokens.findBySceneIdOrderByCreatedAt(sceneId).forEach(t -> t.setInitiative(previous.initiatives().get(t.getId())));
+        }
         if (previous.cells() != null) {
             PreviousState.Cells c = previous.cells();
             scene.setCells(c.fogEnabled(), CellSet.decode(c.revealed()), CellSet.decode(c.difficult()));
@@ -90,11 +102,12 @@ public class ChronicleService {
             }
         }
         if (previous.puzzles() != null) {
-            scene.setPuzzles(previous.puzzles());
+            scene.setPuzzles(scene.getPuzzles().stream().map(p -> p.rewound(previous.puzzles())).toList());
         }
         if (previous.carried() != null) {
             characters.findById(previous.carried().characterId())
-                    .ifPresent(c -> c.carry(previous.carried().inventory(), c.getSheet().coins()));
+                    .ifPresent(c -> c.carry(previous.carried().used() == null ? previous.carried().inventory()
+                            : Packing.back(c.getSheet().inventory(), previous.carried().used()), c.getSheet().coins()));
         }
         entries.delete(last);
     }

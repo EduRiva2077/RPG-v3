@@ -116,7 +116,7 @@ export class PuzzlePanelComponent {
     const text = this.text().trim();
     if (text) {
       this.store.run((api, scene) => api.attemptPuzzle(scene, p.id, { text }), () => {
-        this.text.set('');
+        this.text.update((now) => (now.trim() === text ? '' : now)); // não apaga a próxima, digitada durante a espera
         if (this.open()?.status === 'OPEN') {
           this.store.notify('Resposta errada.');
         }

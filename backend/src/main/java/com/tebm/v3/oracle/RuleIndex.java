@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** Busca textual (BM25) nos livros carregados. Só encontra trechos: não interpreta nem completa regras. */
 @Component
@@ -28,8 +29,11 @@ class RuleIndex {
     record Document(String source, String chapter, String title, String text, int page, double weight) {
     }
 
-    /** coverage: quanto da pergunta, ponderado pela raridade das palavras, aparece no trecho (0 a 1). */
-    record Hit(Document document, double score, double coverage) {
+    /**
+     * coverage: quanto da pergunta, ponderado pela raridade das palavras, aparece no trecho (0 a 1).
+     * titled: o título do trecho fala do que foi perguntado.
+     */
+    record Hit(Document document, double score, double coverage, boolean titled) {
     }
 
     private record Posting(int document, int count) {
@@ -42,6 +46,15 @@ class RuleIndex {
 
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern BREAK = Pattern.compile("[^a-z0-9]+");
+
+    /** Como o Mestre fala à mesa → como o livro escreve. Só acrescenta: a palavra original continua valendo. */
+    private static final Map<String, List<String>> SPOKEN = Map.ofEntries(
+            Map.entry("ca", List.of("armadura")), Map.entry("cd", List.of("dificuldade")), Map.entry("pv", List.of("vida")),
+            Map.entry("atacar", List.of("ataque")), Map.entry("curar", List.of("cura")), Map.entry("lutar", List.of("combate")), Map.entry("cavalo", List.of("montaria", "montado")), Map.entry("cair", List.of("queda", "caído")),
+            Map.entry("correr", List.of("disparada")), Map.entry("fugir", List.of("desengajar")), Map.entry("segurar", List.of("agarrar")),
+            Map.entry("desmaiado", List.of("inconsciente")), Map.entry("envenenar", List.of("envenenado")), Map.entry("slot", List.of("espaço")))
+            .entrySet().stream().collect(Collectors.toUnmodifiableMap(e -> terms(e.getKey()).getFirst(),
+                    e -> e.getValue().stream().flatMap(w -> terms(w).stream()).toList()));
 
     private final Compendium compendium;
     private volatile Index index;
@@ -59,6 +72,10 @@ class RuleIndex {
         thread.start();
     }
 
+    boolean isReady() {
+        return index != null;
+    }
+
     /** Uma pergunta que chega antes do fim espera o mesmo índice. */
     private Index index() {
         if (index == null) {
@@ -71,7 +88,7 @@ class RuleIndex {
         return index;
     }
 
-    private record Index(List<Document> documents, Map<String, List<Posting>> postings, int[] lengths, double averageLength) {
+    private record Index(List<Document> documents, Map<String, List<Posting>> postings, int[] lengths, double averageLength, List<Set<String>> titles) {
     }
 
     private static Index build(Compendium compendium) {
@@ -108,7 +125,8 @@ class RuleIndex {
                 postings.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(new Posting(d, e.getValue()));
             }
         }
-        return new Index(documents, postings, lengths, Math.max(1, Arrays.stream(lengths).average().orElse(1)));
+        return new Index(documents, postings, lengths, Math.max(1, Arrays.stream(lengths).average().orElse(1)),
+                documents.stream().map(d -> Set.copyOf(terms(d.title()))).toList());
     }
 
     /** Capítulos de regra pesam mais que ambientação. */
@@ -125,26 +143,58 @@ class RuleIndex {
         double[] scores = new double[documents.size()];
         double[] covered = new double[documents.size()];
         double total = 0;
+        Set<String> asked = new HashSet<>();
         for (String term : query) {
-            List<Posting> list = index.postings().getOrDefault(term, List.of());
-            double idf = Math.log(1 + (documents.size() - list.size() + 0.5) / (list.size() + 0.5));
-            total += idf;
-            for (Posting p : list) {
-                double norm = p.count() + 1.2 * (0.25 + 0.75 * index.lengths()[p.document()] / index.averageLength());
-                scores[p.document()] += idf * p.count() * 2.2 / norm;
-                covered[p.document()] += idf;
+            Map<Integer, Integer> found = new HashMap<>();
+            for (String word : spoken(term)) {
+                asked.add(word);
+                index.postings().getOrDefault(word, List.of()).forEach(p -> found.merge(p.document(), p.count(), Integer::sum));
             }
+            double idf = rarity(index, term);
+            total += idf;
+            found.forEach((document, count) -> {
+                double norm = count + 1.2 * (0.25 + 0.75 * index.lengths()[document] / index.averageLength());
+                scores[document] += idf * count * 2.2 / norm;
+                covered[document] += idf;
+            });
         }
         double all = total;
         List<Hit> hits = new ArrayList<>();
         for (int d = 0; d < scores.length; d++) {
             if (scores[d] > 0 && (divine || !documents.get(d).source().equals(Compendium.DIVINE))) {
                 double coverage = covered[d] / all;
-                hits.add(new Hit(documents.get(d), scores[d] * documents.get(d).weight() * (0.4 + 0.6 * coverage), coverage));
+                Set<String> title = index.titles().get(d);
+                double named = title.isEmpty() ? 0 : (double) title.stream().filter(asked::contains).count() / title.size();
+                hits.add(new Hit(documents.get(d), scores[d] * documents.get(d).weight() * (0.4 + 0.6 * coverage) * (1 + named), coverage, named > 0));
             }
         }
         hits.sort(Comparator.comparingDouble(Hit::score).reversed());
         return List.copyOf(hits.subList(0, Math.min(limit, hits.size())));
+    }
+
+    private static List<String> spoken(String term) {
+        List<String> all = new ArrayList<>(List.of(term));
+        all.addAll(SPOKEN.getOrDefault(term, List.of()));
+        return all;
+    }
+
+    private static double rarity(Index index, String term) {
+        int n = (int) spoken(term).stream().flatMap(w -> index.postings().getOrDefault(w, List.of()).stream()).map(Posting::document).distinct().count();
+        return Math.log(1 + (index.documents().size() - n + 0.5) / (n + 0.5));
+    }
+
+    /** Quanto de words aparece em text, de 0 a 1; as palavras raras nos livros pesam mais. */
+    double shared(String words, String text) {
+        Index index = index();
+        Set<String> there = new HashSet<>(terms(text));
+        double all = 0;
+        double both = 0;
+        for (String term : new LinkedHashSet<>(terms(words))) {
+            double idf = rarity(index, term);
+            all += idf;
+            both += spoken(term).stream().anyMatch(there::contains) ? idf : 0;
+        }
+        return all == 0 ? 0 : both / all;
     }
 
     /** Palavras sem acento, cortadas no radical: "arremessar" e "arremesso" se encontram. */

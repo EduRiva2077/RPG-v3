@@ -10,9 +10,9 @@ import { Act, place, pose } from './acting';
 import { areaShape } from './area';
 import { Director, Pose } from './director';
 import { Effects, Struck } from './effects';
-import { FIGURE_SIDE, figure } from './figures';
+import { FIGURE_SIDE, figure, unloadFigures } from './figures';
 import { Cells, SQUARE_M, Surface, WALL_M, dots, surface, wallGeometry, wallMaterial } from './ground';
-import { scenery, variant } from './scenery';
+import { scenery, unloadScenery, variant } from './scenery';
 import { Timing } from './timing';
 
 export interface Point {
@@ -1031,6 +1031,8 @@ export class Stage {
     clearTimeout(this.timer);
     this.effects.dispose();
     this.cells.dispose();
+    unloadFigures();
+    unloadScenery();
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // devolve a memória de vídeo já, sem esperar a coleta de lixo
   }

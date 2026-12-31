@@ -36,6 +36,12 @@ public record Puzzle(UUID id, PuzzleSetup setup, Status status, boolean shown, i
         return setup.maxAttempts() == null ? null : Integer.valueOf(Math.max(0, setup.maxAttempts() - attempts));
     }
 
+    /** Volta só o andamento: um puzzle criado ou refeito depois da ação desfeita fica como está agora. */
+    public Puzzle rewound(List<Puzzle> before) {
+        return before.stream().filter(p -> p.id.equals(id) && p.setup.equals(setup)).findFirst()
+                .map(p -> p.showing(shown)).orElse(this);
+    }
+
     Puzzle showing(boolean shown) {
         return new Puzzle(id, setup, status, shown, hintsRevealed, attempts, entered);
     }

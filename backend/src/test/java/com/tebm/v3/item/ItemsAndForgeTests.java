@@ -1,16 +1,15 @@
 package com.tebm.v3.item;
 
+import com.tebm.v3.NeedsBooks;
+import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -19,17 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /** Itens, mochila e conteúdo próprio (raça, classe, subclasse, antecedente) pela API. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:itemsdb;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "tebm.assets-dir=target/test-assets"
-})
+@TableTest
 class ItemsAndForgeTests {
 
     @Autowired
@@ -48,6 +37,7 @@ class ItemsAndForgeTests {
     }
 
     @Test
+    @NeedsBooks
     void wornItemsChangeTheSheetAndTheToken() throws Exception {
         String hero = create("Bram", "\"characterClass\":\"GUERREIRO\"", 5, "");
         String token = place(hero, 0.75, 0.75);
@@ -84,6 +74,7 @@ class ItemsAndForgeTests {
     }
 
     @Test
+    @NeedsBooks
     void proficiencyAttunementAndWeightHaveLimits() throws Exception {
         String mage = create("Ada", "\"characterClass\":\"MAGO\"", 3, "");
         add(mage, "item-couro", 1);
@@ -113,6 +104,7 @@ class ItemsAndForgeTests {
     }
 
     @Test
+    @NeedsBooks
     void potionCostsTheActionHealsAndComesBackWithUndo() throws Exception {
         String hero = create("Bram", "\"characterClass\":\"GUERREIRO\"", 1, "");
         String token = place(hero, 0.75, 0.75);
@@ -157,6 +149,7 @@ class ItemsAndForgeTests {
     }
 
     @Test
+    @NeedsBooks
     void ownRaceClassAndSubclassPlayByTheSameRules() throws Exception {
         assertThat(forge("races", race("{\"FOR\":2,\"CON\":2,\"DES\":1}"), 409).get("detail").asText()).contains("no máximo 4");
         String race = forge("races", race("{\"DES\":2,\"SAB\":1}"), 201).get("id").asText();

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { catchError, of } from 'rxjs';
+import { catchError, map, of, switchMap, takeWhile, timer } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import { Compendium, plain, spellLevel } from '../../core/compendium';
 import { OracleAnswer, Ruling } from '../../core/models';
@@ -10,8 +10,8 @@ type Tab = 'ask' | 'book' | 'spells' | 'rulings';
 
 const VERDICTS: Record<OracleAnswer['verdict'], { label: string; note: string }> = {
   CAMPAIGN_RULE: { label: 'Regra da campanha', note: '' },
-  RULE_FOUND: { label: 'Regra encontrada', note: '' },
-  RELATED: { label: 'Interpretação', note: 'Não achei uma regra que responda direto. Estes trechos ajudam você a decidir.' },
+  RULE_FOUND: { label: 'Regra encontrada', note: 'O livro trata disto nestes trechos, do mais provável ao menos.' },
+  RELATED: { label: 'Regra relacionada', note: 'Não achei uma regra que responda direto. Estes trechos ajudam você a decidir.' },
   NOT_FOUND: { label: 'Não encontrado', note: 'Os livros não falam disso com essas palavras. Tente outros termos ou registre uma decisão.' },
 };
 
@@ -35,12 +35,16 @@ const VERDICTS: Record<OracleAnswer['verdict'], { label: string; note: string }>
             <input name="question" maxlength="500" autocomplete="off" placeholder="Como funciona agarrar?" [(ngModel)]="question" /></label>
           <button class="btn primary" [disabled]="asking()">Consultar</button>
         </form>
+        @if (preparing()) { <p class="muted" role="status">O Oráculo ainda está lendo os livros. O resto da mesa já funciona, e uma pergunta feita agora espera por ele.</p> }
         @if (answer(); as r) {
           <div role="status">
             <h3 class="verdict" [attr.data-verdict]="r.verdict">{{ verdicts[r.verdict].label }}</h3>
             @if (verdicts[r.verdict].note) { <p>{{ verdicts[r.verdict].note }}</p> }
           </div>
           @for (d of r.rulings; track d.id) { <article><h4>{{ d.title }}</h4><p class="text">{{ d.ruling }}</p></article> }
+          @for (d of r.similar; track d.id) {
+            <details><summary><strong>{{ d.title }}</strong><span class="muted">Decisão sobre assunto parecido</span></summary><p class="text">{{ d.ruling }}</p></details>
+          }
           @for (p of r.passages; track $index) {
             <details [open]="$first && !r.rulings.length">
               <summary><strong>{{ p.title }}</strong><span class="muted">{{ p.source }}, p. {{ p.page }}</span></summary>
@@ -136,6 +140,11 @@ export class OraclePanelComponent implements OnInit {
   readonly asking = signal(false);
   readonly answer = signal<OracleAnswer | null>(null);
   readonly rulings = signal<Ruling[]>([]);
+  /** Só logo depois de o sistema iniciar. */
+  readonly preparing = toSignal(timer(0, 2000).pipe(
+    switchMap(() => this.api.health().pipe(map((h) => h.oracle === 'LOADING'), catchError(() => of(false)))),
+    takeWhile((loading) => loading, true),
+  ), { initialValue: false });
   question = '';
   title = '';
   ruling = '';

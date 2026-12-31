@@ -1,16 +1,15 @@
 package com.tebm.v3.character;
 
+import com.tebm.v3.NeedsBooks;
+import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -19,17 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /** Ficha persistente, regras de classe, XP e forja pela API. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:characterdb;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "tebm.assets-dir=target/test-assets"
-})
+@TableTest
 class CharacterFlowTests {
 
     @Autowired
@@ -47,6 +36,7 @@ class CharacterFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void monkStrikesTwiceThenEarnsTheMartialArtsStrike() throws Exception {
         String monk = create("Kael", "MONGE", 5, "\"weapons\":[\"bordao\"]");
         String orc = enemy("Orc", 2.25, 0, 50);
@@ -108,6 +98,7 @@ class CharacterFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void sheetRefusesWhatTheClassCannotUse() throws Exception {
         assertThat(refused("MONGE", "\"weapons\":[\"espada-grande\"]")).contains("Monge não tem proficiência com Espada Grande");
         assertThat(refused("MAGO", "\"armor\":\"PLACAS\"")).contains("armaduras pesadas");
@@ -121,6 +112,7 @@ class CharacterFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void checkExplainsWhatAnUnsavedSheetCannotUse() throws Exception {
         JsonNode check = call(HttpMethod.POST, campaign + "/characters/check", 200,
                 sheet("Kael", "MONGE", 5, "\"weapons\":[\"espada-grande\"]"));
@@ -147,6 +139,7 @@ class CharacterFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void defeatedFoesGiveExperienceAndTheCharacterLevelsUp() throws Exception {
         String a = create("Kael", "MONGE", 1, "");
         String b = create("Lia", "GUERREIRO", 1, "");
@@ -243,6 +236,7 @@ class CharacterFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void castingUsesTheActionAndRogueDashesWithTheBonusAction() throws Exception {
         String mage = place(create("Olive", "MAGO", 5, "\"spells\":[\"raio-de-fogo\",\"voo\"]"), 0.75, 0.75);
         String orc = enemy("Orc", 9.75, 0, 50);

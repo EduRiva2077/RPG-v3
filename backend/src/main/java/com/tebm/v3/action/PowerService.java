@@ -119,10 +119,11 @@ public class PowerService {
             boolean saved = false;
             if (p.saveAbility() != null) {
                 Integer d20 = saves.get(t.getId());
-                if (d20 == null) {
+                boolean lost = AttackRules.autoFail(t, p.saveAbility());
+                if (d20 == null && !lost) {
                     throw new RuleViolationException("Informe a resistência de " + t.getName() + ".");
                 }
-                saved = t.natural(d20) + t.saveBonus(p.saveAbility()) >= p.saveDc();
+                saved = !lost && t.natural(d20) + t.saveBonus(p.saveAbility()) >= p.saveDc();
                 text.append(' ').append(t.getName()).append(saved ? " resistiu." : " falhou na resistência.");
             }
             struck.add(new Cue.Target(t.getId(), saved ? Cue.Outcome.SAVED : p.amount() == Amount.DAMAGE || p.amount() == Amount.FELL ? Cue.Outcome.HIT
@@ -225,7 +226,7 @@ public class PowerService {
                 : t.isDead() ? t.getName() + " já está fora de combate"
                 : spared(user, p, t) ? t.getName() + " é imune: tem Posto Divino igual ou maior" : null;
         return new PowerTarget(t.getId(), t.getName(), p.saveAbility() == null ? null : t.saveBonus(p.saveAbility()),
-                AttackRules.saveNote(t, p.saveAbility(), !DivinePowers.isDivine(p)), problem);
+                AttackRules.autoFail(t, p.saveAbility()), AttackRules.saveNote(t, p.saveAbility(), !DivinePowers.isDivine(p)), problem);
     }
 
     private static boolean spared(Token user, Power p, Token t) {

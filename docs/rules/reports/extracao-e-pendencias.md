@@ -48,4 +48,4 @@ O corpus-fonte está convertido, mas ainda precisam de normalização registro-a
 - cada monstro/stat block como objeto estruturado;
 - todas as regras opcionais do capítulo 9 do Guia do Mestre como flags separadas.
 
-Essas pendências não significam ausência de conteúdo: o texto-fonte correspondente já está em `source/` e `content/`. Significam apenas que ainda não foi transformado em dados executáveis individualizados.
+Essas pendências não significam ausência de conteúdo: o texto-fonte correspondente já está em `livros/source/` e `livros/content/`, fora do Git. Significam apenas que ainda não foi transformado em dados executáveis individualizados.

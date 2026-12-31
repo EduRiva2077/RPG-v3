@@ -604,7 +604,7 @@ export interface PowerPreview {
   power: Power;
   blocked: string | null;
   budget: number | null;
-  targets: { tokenId: string; name: string; saveBonus: number | null; note: string | null; problem: string | null }[];
+  targets: { tokenId: string; name: string; saveBonus: number | null; autoFail: boolean; note: string | null; problem: string | null }[];
 }
 
 export interface AttackRequest {
@@ -736,6 +736,8 @@ export interface Passage {
 export interface OracleAnswer {
   verdict: 'CAMPAIGN_RULE' | 'RULE_FOUND' | 'RELATED' | 'NOT_FOUND';
   rulings: Ruling[];
+  /** Decisões sobre assunto parecido: não respondem à pergunta. */
+  similar: Ruling[];
   passages: Passage[];
 }
 
@@ -753,3 +755,9 @@ export const TERRAINS: { id: Terrain; label: string }[] = [
   { id: 'FOREST', label: 'Floresta' },
   { id: 'PARCHMENT', label: 'Pergaminho' },
 ];
+
+/** oracle LOADING: a mesa já funciona, e os livros ainda estão sendo preparados. NO_BOOKS: falta algum na pasta livros. */
+export interface Health {
+  status: 'UP' | 'DOWN';
+  oracle: 'READY' | 'LOADING' | 'NO_BOOKS';
+}

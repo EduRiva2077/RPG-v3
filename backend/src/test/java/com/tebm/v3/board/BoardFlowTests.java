@@ -1,19 +1,21 @@
 package com.tebm.v3.board;
 
+import com.tebm.v3.NeedsBooks;
+import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,17 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /** Percorre a mesa pela API: campanha, cena, tokens, movimento, turnos e desfazer. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:boarddb;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "tebm.assets-dir=target/test-assets"
-})
+@TableTest
 class BoardFlowTests {
 
     @Autowired
@@ -171,7 +163,9 @@ class BoardFlowTests {
 
     @Test
     void uploadsAcceptOnlyRealImages() throws Exception {
-        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0};
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), "png", out);
+        byte[] png = out.toByteArray();
         MockHttpServletResponse ok = mvc.perform(multipart("/api/v1/assets")
                 .file(new MockMultipartFile("file", "mapa.png", "image/png", png))).andReturn().getResponse();
         assertThat(ok.getStatus()).isEqualTo(201);
@@ -238,6 +232,7 @@ class BoardFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void weaponAttackUsesSheetRangeAndArmorClass() throws Exception {
         String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
         String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
@@ -261,6 +256,7 @@ class BoardFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void attackRollModeFollowsConditionsAndDistance() throws Exception {
         String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
         String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
@@ -277,6 +273,7 @@ class BoardFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void fireballHitsTheAreaAndSpendsASlot() throws Exception {
         String mage = addToken("Olive", "PLAYER", "MEDIUM", 0.75, 0.75);
         String a = addToken("Orc", "ENEMY", "MEDIUM", 15.75, 9.75);
@@ -305,6 +302,7 @@ class BoardFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void damageThreatensConcentrationAndZeroHitPointsStartsDeathSaves() throws Exception {
         String mage = addToken("Olive", "PLAYER", "MEDIUM", 0.75, 0.75);
         call(HttpMethod.PUT, scene + "/tokens/" + mage, 200, mage());
@@ -354,6 +352,7 @@ class BoardFlowTests {
     }
 
     @Test
+    @NeedsBooks
     void oracleQuotesTheBookAndCampaignRulingsComeFirst() throws Exception {
         JsonNode answer = ask("Quanto de bônus na CA dá a meia-cobertura?");
         assertThat(answer.get("verdict").asText()).isEqualTo("RULE_FOUND");

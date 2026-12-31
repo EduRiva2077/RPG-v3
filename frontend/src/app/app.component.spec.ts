@@ -66,4 +66,23 @@ describe('Lobby', () => {
     harness.detectChanges();
     expect(harness.routeNativeElement?.querySelector('[role=alert]')?.textContent).toContain('Sem conexão');
   });
+
+  it('espera o sistema iniciar e abre sozinha', async () => {
+    jasmine.clock().install();
+    try {
+      const http = () => TestBed.inject(HttpTestingController);
+      const harness = await RouterTestingHarness.create('/');
+      const page = () => harness.routeNativeElement!;
+      http().expectOne('/api/v1/campaigns').flush('', { status: 502, statusText: 'Bad Gateway' });
+      harness.detectChanges();
+      expect(page().querySelector('[role=status]')?.textContent).toContain('iniciando');
+      jasmine.clock().tick(3000);
+      http().expectOne('/api/v1/campaigns').flush([]);
+      harness.detectChanges();
+      expect(page().querySelector('[role=status], [role=alert]')).toBeNull();
+      expect(page().textContent).toContain('Nenhuma campanha ainda');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

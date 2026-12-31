@@ -6,7 +6,7 @@ import {
   quadruped, serpent, shrub, swarm, tentacled, theropod, treant, wisp,
 } from './creatures';
 import { BONE, Gear, Head, Outfit, Person, Weapon, person } from './people';
-import { Model, Sculpt, hash, pick } from './sculpt';
+import { Model, Sculpt, hash, pick, unload } from './sculpt';
 
 const CLOAKS: Record<TokenKind, readonly string[]> = {
   PLAYER: ['#2f7f95', '#4b4fa0', '#7b3f7d', '#a8612c', '#2f7a63', '#9c3b4a', '#3f6fa8', '#8a7a2c'],
@@ -19,6 +19,8 @@ const HAIR = ['#2b1d18', '#5b3520', '#a9793f', '#8f8a86', '#7a2c1c', '#d8c07a', 
 const HIDES = ['#5a4a42', '#6e5b45', '#4a4a52', '#7a6248'];
 
 const cache = new Map<string, Model>();
+
+export const unloadFigures = () => unload(cache.values());
 
 /**
  * Miniatura de um token, com 1,5 m de base; quem usa escala pelo tamanho da criatura.

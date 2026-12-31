@@ -35,13 +35,15 @@ public class CombatService {
             throw new RuleViolationException("O combate já começou.");
         }
         List<Token> all = tokens.findBySceneIdOrderByCreatedAt(sceneId);
-        all.forEach(t -> t.setInitiative(initiatives.get(t.getId())));
-        List<Token> order = TurnOrder.of(all).stream().filter(t -> !t.isOutOfFight()).toList();
+        List<Token> order = TurnOrder.of(all, t -> initiatives.get(t.getId())).stream().filter(t -> !t.isOutOfFight()).toList();
         if (order.isEmpty()) {
             throw new RuleViolationException("Informe a iniciativa de pelo menos um participante.");
         }
-        order.forEach(t -> t.startTurnUse()); // reações gastas no combate anterior
-        beginTurn(scene, order.getFirst(), 1, "O combate começou. Turno de " + order.getFirst().getName() + ".");
+        Token first = order.getFirst();
+        chronicle.recordStart(scene, "O combate começou. Turno de " + first.getName() + "." + regenerationMessage(first), all);
+        all.forEach(t -> t.setInitiative(initiatives.get(t.getId())));
+        order.forEach(Token::startTurnUse); // reações gastas no combate anterior
+        begin(scene, first, 1);
     }
 
     @Transactional
@@ -76,10 +78,18 @@ public class CombatService {
     }
 
     private void beginTurn(Scene scene, Token token, int round, String message) {
-        int regained = token.regeneration();
-        chronicle.record(scene, round, message + (regained > 0 ? " " + token.getName() + " regenerou " + regained + " PV." : ""), List.of(token));
+        chronicle.record(scene, round, message + regenerationMessage(token), List.of(token));
+        begin(scene, token, round);
+    }
+
+    private static void begin(Scene scene, Token token, int round) {
         token.beginTurn();
         scene.setTurn(round, token.getId());
+    }
+
+    private static String regenerationMessage(Token token) {
+        int regained = token.regeneration();
+        return regained > 0 ? " " + token.getName() + " regenerou " + regained + " PV." : "";
     }
 
     private static void requireCombat(Scene scene) {

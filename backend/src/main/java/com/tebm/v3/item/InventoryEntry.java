@@ -8,8 +8,10 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 /** Item que o personagem carrega. item é uma cópia feita pelo backend do livro ou da forja. */
-public record InventoryEntry(@NotNull UUID key, @NotNull Item item, @Min(1) @Max(9999) int quantity, boolean equipped, boolean attuned,
+public record InventoryEntry(@NotNull UUID key, @NotNull Item item, @Min(1) @Max(InventoryEntry.MAX_QUANTITY) int quantity, boolean equipped, boolean attuned,
                              @Size(max = 500) String notes) {
+
+    public static final int MAX_QUANTITY = 9999;
 
     /** Os efeitos dele estão valendo. */
     public boolean active() {

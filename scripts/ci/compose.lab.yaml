@@ -1,0 +1,14 @@
+# Uma segunda mesa, isolada da de verdade: outros nomes, portas e volumes. Usada pela CI e para homologar.
+#   docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml up -d --build --wait
+services:
+  database:
+    container_name: !reset null
+    ports: !reset []
+  backend:
+    container_name: !reset null
+    ports: !reset []
+  frontend:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:${LAB_PORT:-14200}:80"
+      - "127.0.0.1:${LAB_PLAYERS_PORT:-14201}:81"

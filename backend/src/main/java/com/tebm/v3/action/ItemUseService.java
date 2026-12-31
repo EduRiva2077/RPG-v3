@@ -84,7 +84,7 @@ public class ItemUseService {
         if (healed > 0) {
             text += " " + target.getName() + " recuperou " + Math.min(healed, target.getMaxHitPoints() - target.getHitPoints()) + " PV.";
         }
-        chronicle.recordItem(scene, text, owner, Stream.of(user, target).distinct().toList());
+        chronicle.recordItem(scene, text, owner, entry, Stream.of(user, target).distinct().toList());
         budget.spend(Power.Cost.ACTION);
         owner.carry(Packing.without(owner.getSheet().inventory(), entry.key(), 1), owner.getSheet().coins());
         if (healed > 0) {

@@ -27,8 +27,8 @@ Quando duas fontes parecerem divergir, a TEBM não deve inventar uma conciliaç�
 ## Estrutura
 
 - `engine/`: regras normalizadas que poderão virar código Java.
-- `content/`: conteúdo de jogo que será pesquisado pelo Oráculo e consumido pelo sistema.
-- `source/`: conversão página a página dos PDFs, preservada para auditoria.
+- `livros/content/` (fora do Git): conteúdo de jogo que será pesquisado pelo Oráculo e consumido pelo sistema.
+- `livros/source/` (fora do Git): conversão página a página dos PDFs, preservada para auditoria.
 - `schemas/`: modelos de dados propostos a partir das fichas e livros.
 - `reports/`: relatório de extração e pendências.
 

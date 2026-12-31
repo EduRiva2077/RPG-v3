@@ -1,16 +1,15 @@
 package com.tebm.v3.divine;
 
+import com.tebm.v3.NeedsBooks;
+import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -19,17 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /** Criaturas do bestiário com poderes e magias, e o Posto Divino, pela API. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:creaturesdb;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "tebm.assets-dir=target/test-assets"
-})
+@TableTest
 class CreaturesAndGodsTests {
 
     @Autowired
@@ -47,6 +36,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void legendaryActionsComeBackOnTheCreaturesTurnAndBreathWaitsForTheDie() throws Exception {
         String dragon = creature("dragao-vermelho-adulto", 5.25, "");
         String hero = creature("cavaleiro", 8.25, "");
@@ -66,6 +56,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void theBlowPointsToItsEffectAndOldTokensAdoptTheBook() throws Exception {
         String attacks = ",\"attacks\":[{\"name\":\"Garras\",\"reachM\":1.5,\"attackBonus\":4,\"dice\":\"2d4\",\"damageBonus\":2,\"damageType\":\"cortante\"}]";
         String hero = creature("cavaleiro", 3.75, "");
@@ -85,6 +76,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void creaturesCastWithTheirOwnSlotsAndLevel() throws Exception {
         String lich = creature("lich", 5.25, ",\"spells\":[\"bola-de-fogo\",\"raio-de-gelo\"]");
         String target = creature("cavaleiro", 14.25, "");
@@ -101,6 +93,7 @@ class CreaturesAndGodsTests {
     }
 
     @Test
+    @NeedsBooks
     void divineRankIsOptInAndNeedsRequirements() throws Exception {
         call(HttpMethod.PUT, campaign, 200, "{\"name\":\"Deuses\",\"divineRules\":false}");
         assertThat(place(god(5, ""), 409).get("detail").asText()).contains("Ligue Deuses e Divindades");

@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, DivineTalent, Handout, Item, Mode,
+  ActionOptions, ActiveEffect, AttackRequest, AttackResponse, Board, Campaign, CellLayer, CharacterClass, Condition, Display, DivineTalent, Handout, Health, Item, Mode,
   Monster, MovePreview, OracleAnswer, PlayerView, PowerPreview, PowerRequest, PropRequest, PuzzleSetup, Ruling, Scene, SceneRequest, Section, Spell, SpellPreview, SpellRequest,
   TokenRequest, TravelingCharacter, TurnAction, Weapon,
 } from './models';
@@ -14,6 +14,11 @@ import {
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly http = inject(HttpClient);
+
+  /** O que já funciona. Falha enquanto o sistema inicia ou está sem banco. */
+  health(): Observable<Health> {
+    return this.http.get<Health>('/api/health');
+  }
 
   campaigns(): Observable<Campaign[]> {
     return this.http.get<Campaign[]>('/api/v1/campaigns');
@@ -336,6 +341,9 @@ export class Api {
 
 export const assetUrl = (id: string): string => `/api/v1/assets/${id}`;
 
+/** O sistema está iniciando, parado ou sem banco: vale tentar de novo. */
+export const unavailable = (e: unknown): boolean => e instanceof HttpErrorResponse && (e.status === 0 || e.status >= 502);
+
 /** As regras recusaram antes de o comando ser enviado; a mensagem já é para o Mestre. */
 export class Refusal extends Error {}
 
@@ -353,7 +361,7 @@ export function errorMessage(e: unknown): string {
     if (e.status === 403) {
       return 'O servidor recusou este endereço, e nada foi salvo. Abra pelo endereço local ou libere-o em ALLOWED_ORIGINS.';
     }
-    if (e.status === 0 || e.status >= 502) {
+    if (unavailable(e)) {
       return 'Sem conexão com o servidor. Confira se o backend está no ar e tente de novo.';
     }
   }

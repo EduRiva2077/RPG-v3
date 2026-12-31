@@ -168,3 +168,15 @@ export function hash(text: string): number {
 }
 
 export const pick = <T>(list: readonly T[], seed: number): T => list[seed % list.length];
+
+/**
+ * Tira da placa de vídeo modelos que continuam em cache. Sem isto, cada um guarda um aviso para todo palco que já o desenhou,
+ * e com ele o palco inteiro: trocar de 3D para 2D várias vezes enchia a memória.
+ */
+export function unload(models: Iterable<Model>): void {
+  for (const m of models) {
+    for (const g of [m.solid, m.glow, m.arm?.solid, m.arm?.glow]) {
+      g?.dispose();
+    }
+  }
+}

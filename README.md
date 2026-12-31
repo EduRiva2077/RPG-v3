@@ -22,7 +22,7 @@ docker compose up --build
 
 - Frontend: http://localhost:4200  
 - Backend:  http://localhost:8080  
-- Health:   http://localhost:8080/api/health  
+- Estado:   http://localhost:4200/api/health (`UP`: dá para jogar; `oracle: LOADING`: só o Oráculo ainda lê os livros)  
 
 ### Computador modesto (i3 de 6ª geração, 8 GB)
 
@@ -37,6 +37,8 @@ docker compose up --build
   ```
 
 - Se a montagem ficar sem memória, faça uma parte por vez: `docker compose build backend` e depois `docker compose build frontend`.
+- O Java usa até 256 MB, com folga: em uma cena com 50 tokens e 150 objetos, ele manteve cerca de 60 MB ocupados. Para mudar, defina
+  `JAVA_HEAP` no `.env`. `node scripts/ci/carga.mjs http://localhost:4200` repete a medição em uma campanha que ele apaga no fim.
 - Deixe **Leve** ligado. Se o 3D ainda pesar, o botão **3D** troca para a vista de cima, em 2D.
 
 ## Usar a mesa
@@ -159,18 +161,72 @@ talentos pedem. O posto não muda o dano dos ataques prontos do bloco.
 
 ### Regras
 
-Ao iniciar, o backend lê os textos em `docs/rules/source`: magias, monstros, armas e o Livro do Jogador em seções.
+Ao iniciar, o backend lê os textos da pasta `livros`: magias, monstros, armas e o Livro do Jogador em seções.
 O sistema aplica resistências, imunidades e vulnerabilidades, exaustão, efeitos temporários (fúria, bênção…),
 multiclasse e os poderes de classe e subclasse com seus usos por descanso. Em cada caso o Mestre pode trocar o
 resultado: defesas do alvo, vantagem, cobertura, usos gastos e efeitos ativos.
 
 Continua com o Mestre: o texto livre de magias e de vários poderes (o sistema conta o uso e mostra um lembrete),
 formas animais (entram como PV temporários), cobertura dada por objetos e paredes no caminho de magias de área.
+Também: o bônus da cobertura na resistência de Destreza, espremer-se em espaço apertado, de quem vem o medo do amedrontado (o sistema
+sempre dá a desvantagem; troque em **Vantagem** quando a fonte não estiver à vista) e um teste de concentração por fonte de dano (o
+sistema guarda só o de CD mais alta). Os testes em `backend/src/test/java/com/tebm/v3/rules` citam a página do livro de cada regra.
 
-Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` no `.env`
-(ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
+## Livros
 
-> Não há login: quem alcança a porta 4200 pode editar a mesa. Use só em rede de confiança.
+Os textos dos livros não fazem parte do repositório: ficam na pasta `livros`, só no computador do Mestre. Sem eles a mesa abre e avisa,
+mas magias, bestiário, itens e Oráculo ficam vazios.
+
+**Quem já usava a mesa:** o `git pull` desta versão tira os livros da pasta antiga. Recupere-os no PowerShell, na pasta do projeto:
+
+```powershell
+git archive --format=zip -o livros.zip 747628b:docs/rules source content
+Expand-Archive livros.zip -DestinationPath livros -Force
+```
+
+Guarde uma cópia da pasta `livros` fora do projeto: o backup da mesa não a inclui.
+
+## Outros aparelhos na rede
+
+Por padrão, tudo atende só no computador do Mestre, inclusive o banco. Para liberar, crie o `.env` e rode `docker compose up -d`:
+
+- **Tela dos jogadores em uma TV ou celular:** `JOGADORES_HOST=0.0.0.0` e abra `http://IP-DO-NOTEBOOK:4201`. Essa porta só mostra a cena
+  escolhida pelo Mestre: não tem mesa, fichas nem comandos.
+- **Mesa do Mestre em outro aparelho:** `MESA_HOST=0.0.0.0` e o endereço em `ALLOWED_ORIGINS`
+  (ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
+
+> Não há login: quem alcança a porta 4200 pode editar a mesa. Abra-a só em rede de confiança.
+>
+> A névoa esconde o mapa na tela, mas a imagem enviada chega inteira ao aparelho: quem souber mexer nas ferramentas do navegador
+> consegue vê-la.
+
+## Backup e restauração
+
+Campanhas, fichas, Crônica, forja, puzzles e imagens moram em volumes do Docker. O backup os guarda em um `.zip` fora dele, em
+`TEBM-Backups`, na sua pasta de usuário. No PowerShell, na pasta do projeto, com a mesa no ar:
+
+```powershell
+# Agora. A mesa pode continuar aberta.
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+
+# Todo dia às 23:00 (ou ao ligar o computador, se estava desligado), guardando os 15 últimos
+powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Horario 23:00 -Manter 15
+powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Remover
+
+# Conferir um arquivo sem mexer na mesa
+powershell -ExecutionPolicy Bypass -File scripts\verificar.ps1 "$HOME\TEBM-Backups\tebm-20270101-230000.zip"
+
+# Trocar os dados da mesa pelos do backup
+powershell -ExecutionPolicy Bypass -File scripts\restaurar.ps1 "$HOME\TEBM-Backups\tebm-20270101-230000.zip"
+```
+
+- Todo backup é restaurado em um banco temporário antes de ser dado como pronto, e leva a versão do banco e o SHA-256 de cada arquivo.
+- **Restaurar** pede para escrever `RESTAURAR` e antes guarda o que existe agora em um arquivo `-antes-de-restaurar`, que a limpeza
+  automática nunca apaga. Se o sistema não iniciar com os dados restaurados, a troca é desfeita.
+- Backup de uma versão anterior serve: o sistema atualiza o banco ao iniciar. De uma versão mais nova, é recusado.
+- Para outra pasta, use `-Destino D:\Backups` ou defina `TEBM_BACKUP_DIR`. Um pendrive ou outra máquina protege também contra a
+  perda do notebook.
+- Faça um backup antes de atualizar o sistema.
 
 ## Parar
 
@@ -178,11 +234,7 @@ Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` 
 docker compose down
 ```
 
-## Apagar banco local
-
-```bash
-docker compose down -v
-```
+> `docker compose down -v` **apaga todas as campanhas e imagens**, sem volta. Para recomeçar do zero, faça um backup antes.
 
 ## Desenvolvimento local (sem Docker)
 
@@ -202,6 +254,21 @@ cd frontend
 npm install
 npm run dev
 npx ng test --watch=false --browsers=ChromeHeadless3d   # testa também o 3D, sem placa de vídeo
+```
+
+### Testes e CI
+
+Cada pull request roda em `.github/workflows/ci.yml`: backend em H2 e em PostgreSQL com as migrations reais, tipos, build e testes do
+frontend com o 3D, e a mesa inteira no Docker (instalação limpa, reinício, backup e restauração, atualização da versão anterior).
+
+```bash
+cd backend && mvn test
+# Uma mesa de laboratório em http://localhost:14200, com nomes e volumes próprios: não toca na de verdade
+docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml up -d --build --wait
+node scripts/ci/smoke.mjs create http://localhost:14200 estado.json
+node scripts/ci/smoke.mjs check  http://localhost:14200 estado.json
+# Uma sessão inteira no navegador; precisa de playwright-core (veja o começo do arquivo)
+node scripts/ci/sessao.mjs   http://localhost:14200
 ```
 
 ## Documentação
