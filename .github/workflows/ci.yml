@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (${{ matrix.banco }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        banco: [H2, PostgreSQL]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: tebm
+          POSTGRES_USER: tebm
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U tebm" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Usar o PostgreSQL com as migrations reais
+        if: matrix.banco == 'PostgreSQL'
+        run: |
+          {
+            echo TEST_DB_URL=jdbc:postgresql://localhost:5432/tebm
+            echo TEST_DB_USER=tebm
+            echo TEST_DB_PASSWORD=ci
+            echo TEST_DB_DDL=validate
+            echo TEST_DB_FLYWAY=true
+          } >> "$GITHUB_ENV"
+      - name: Compilar e testar
+        run: mvn -B -ntp verify
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testes-backend-${{ matrix.banco }}
+          path: backend/target/surefire-reports
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Tipos do aplicativo e dos testes
+        run: npx ngc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.spec.json --noEmit
+      - run: npm run build
+      - name: Testes, com o 3D em Chrome sem placa de vídeo
+        run: npx ng test --watch=false --browsers=ChromeHeadless3d
+
+  integration:
+    name: Instalação, atualização e backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LAB: docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml
+      URL: http://localhost:14200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalação limpa
+        run: |
+          $LAB up -d --build --wait --wait-timeout 600
+          node scripts/ci/smoke.mjs create "$URL" limpa.json
+      - name: Os dados sobrevivem a um reinício
+        run: |
+          $LAB down
+          $LAB up -d --wait --wait-timeout 300
+          node scripts/ci/smoke.mjs check "$URL" limpa.json
+      - name: Backup e restauração
+        shell: pwsh
+        run: ./scripts/ci/backup-restore.ps1 -Banco tebm-lab-database-1 -Backend tebm-lab-backend-1 -Url $env:URL -Estado limpa.json
+      - name: Atualização a partir da versão anterior
+        run: |
+          # Numa PR, a base; na main, o commit anterior.
+          antes=${{ github.event.pull_request.base.sha || github.event.before }}
+          git cat-file -e "$antes^{commit}" 2>/dev/null || antes=$(git rev-parse HEAD^)
+          git worktree add ../anterior "$antes"
+          $LAB down -v
+          cp -r scripts/ci/. ../lab-ci
+          ANTES="docker compose -p tebm-lab --project-directory ../anterior -f ../anterior/compose.yaml -f ../lab-ci/compose.lab.yaml"
+          $ANTES up -d --build --wait --wait-timeout 600
+          node scripts/ci/smoke.mjs create "$URL" anterior.json
+          $ANTES down
+          $LAB up -d --build --wait --wait-timeout 600
+          node scripts/ci/smoke.mjs check "$URL" anterior.json
+      - name: Registros dos contêineres
+        if: failure()
+        run: $LAB logs --tail 200
+
+  windows:
+    name: Scripts no Windows PowerShell 5.1
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leitura dos scripts pelo PowerShell do Windows
+        shell: powershell
+        run: |
+          $ruins = 0
+          Get-ChildItem scripts -Recurse -Filter *.ps1 | ForEach-Object {
+            $erros = $null
+            [Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$erros) | Out-Null
+            foreach ($e in $erros) { Write-Host "$($_.Name): $($e.Message)"; $ruins++ }
+          }
+          if ($ruins) { exit 1 }
+      - name: Agendar e remover o backup diário
+        shell: powershell
+        run: |
+          .\scripts\agendar.ps1 -Horario 23:30 -Destino "$env:RUNNER_TEMP\backups"
+          Get-ScheduledTask -TaskName 'TEBM V3 - backup' | Out-Null
+          .\scripts\agendar.ps1 -Remover

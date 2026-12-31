@@ -228,6 +228,19 @@ npm run dev
 npx ng test --watch=false --browsers=ChromeHeadless3d   # testa também o 3D, sem placa de vídeo
 ```
 
+### Testes e CI
+
+Cada pull request roda em `.github/workflows/ci.yml`: backend em H2 e em PostgreSQL com as migrations reais, tipos, build e testes do
+frontend com o 3D, e a mesa inteira no Docker (instalação limpa, reinício, backup e restauração, atualização da versão anterior).
+
+```bash
+cd backend && mvn test
+# Uma mesa de laboratório em http://localhost:14200, com nomes e volumes próprios: não toca na de verdade
+docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml up -d --build --wait
+node scripts/ci/smoke.mjs create http://localhost:14200 estado.json
+node scripts/ci/smoke.mjs check  http://localhost:14200 estado.json
+```
+
 ## Documentação
 
 - [`docs/TEBM_V3_BOOTSTRAP.md`](docs/TEBM_V3_BOOTSTRAP.md) — Visão de produto e arquitetura
