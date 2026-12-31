@@ -4,9 +4,8 @@ import com.tebm.v3.campaign.CampaignService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -27,11 +26,14 @@ public class OracleService {
         }
     }
 
-    public record Answer(Verdict verdict, List<RulingResponse> rulings, List<Passage> passages) {
+    /** similar são decisões sobre assunto parecido: aparecem à parte e nunca como resposta. */
+    public record Answer(Verdict verdict, List<RulingResponse> rulings, List<RulingResponse> similar, List<Passage> passages) {
     }
 
     private static final double FOUND = 0.8;
     private static final double RELATED = 0.45;
+    /** A decisão responde quando cobre a pergunta e a pergunta cobre o título dela. */
+    private static final double DECIDED = 0.75;
 
     private final RuleIndex index;
     private final RulingRepository rulings;
@@ -51,22 +53,25 @@ public class OracleService {
     @Transactional(readOnly = true)
     public Answer ask(UUID campaignId, String question) {
         boolean divine = campaigns.get(campaignId).divineRules();
-        Set<String> query = new HashSet<>(RuleIndex.terms(question));
-        if (query.isEmpty()) {
-            return new Answer(Verdict.NOT_FOUND, List.of(), List.of());
+        if (RuleIndex.terms(question).isEmpty()) {
+            return new Answer(Verdict.NOT_FOUND, List.of(), List.of(), List.of());
         }
-        List<RulingResponse> decisions = rulings.findByCampaignIdOrderByCreatedAtDesc(campaignId).stream()
-                .filter(r -> {
-                    Set<String> words = new HashSet<>(RuleIndex.terms(r.getTitle() + " " + r.getRuling()));
-                    long shared = query.stream().filter(words::contains).count();
-                    return shared >= Math.max(1, Math.ceil(query.size() * 0.5));
-                }).map(RulingResponse::from).toList();
+        List<RulingResponse> decisions = new ArrayList<>();
+        List<RulingResponse> similar = new ArrayList<>();
+        for (Ruling r : rulings.findByCampaignIdOrderByCreatedAtDesc(campaignId)) {
+            double answered = index.shared(question, r.getTitle() + " " + r.getRuling());
+            if (answered >= DECIDED && index.shared(r.getTitle(), question) >= DECIDED) {
+                decisions.add(RulingResponse.from(r));
+            } else if (answered >= RELATED) {
+                similar.add(RulingResponse.from(r));
+            }
+        }
         List<RuleIndex.Hit> hits = index.search(question, 6, divine).stream()
                 .filter(h -> h.coverage() >= RELATED).toList();
         Verdict verdict = !decisions.isEmpty() ? Verdict.CAMPAIGN_RULE
-                : hits.isEmpty() ? Verdict.NOT_FOUND
-                : hits.getFirst().coverage() >= FOUND ? Verdict.RULE_FOUND : Verdict.RELATED;
-        return new Answer(verdict, decisions, hits.stream().map(RuleIndex.Hit::document)
+                : hits.isEmpty() ? similar.isEmpty() ? Verdict.NOT_FOUND : Verdict.RELATED
+                : hits.getFirst().coverage() >= FOUND && hits.getFirst().titled() ? Verdict.RULE_FOUND : Verdict.RELATED;
+        return new Answer(verdict, decisions, similar, hits.stream().map(RuleIndex.Hit::document)
                 .map(d -> new Passage(d.source(), d.chapter(), d.title(), d.text(), d.page())).toList());
     }
 

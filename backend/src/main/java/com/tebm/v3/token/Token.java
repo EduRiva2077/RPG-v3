@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -471,22 +472,38 @@ public class Token {
         if (amount <= 0) {
             return;
         }
-        if (hitPoints == 0) {
-            deathSuccesses = 0;
-            deathFailures = amount >= wholeHitPoints() ? 3 : Math.min(3, deathFailures + (critical ? 2 : 1));
-            return;
-        }
         int absorbed = Math.min(temporaryHitPoints, amount);
         temporaryHitPoints -= absorbed;
+        if (hitPoints == 0) {
+            suffer(amount - absorbed, critical);
+            return;
+        }
         int excess = amount - absorbed - hitPoints;
         hitPoints = Math.max(0, -excess);
         if (hitPoints == 0) {
             stopConcentrating();
             deathSuccesses = 0;
             deathFailures = excess >= wholeHitPoints() ? 3 : 0;
+            if (!isDead()) { // inconsciente cai (Apêndice A, PDF p. 290) e, curado, ainda precisa se levantar
+                Set<Condition> fallen = new HashSet<>(conditions);
+                fallen.add(Condition.CAIDO);
+                conditions = Set.copyOf(fallen);
+            }
         } else if (concentration != null) {
             concentrationDc = Math.max(concentrationDc == null ? 0 : concentrationDc, Math.max(10, amount / 2));
         }
+    }
+
+    /** Dano com 0 PV (PDF p. 197-198): os PV temporários absorvem antes, e quem estava estável recomeça os testes do zero. */
+    private void suffer(int amount, boolean critical) {
+        if (amount == 0) {
+            return;
+        }
+        if (isStable()) {
+            deathSuccesses = 0;
+            deathFailures = 0;
+        }
+        deathFailures = amount >= wholeHitPoints() ? 3 : Math.min(3, deathFailures + (critical ? 2 : 1));
     }
 
     public void heal(int amount) {

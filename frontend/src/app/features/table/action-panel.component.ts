@@ -165,7 +165,7 @@ const RESTS: typeof IN_COMBAT = [
           <ul class="targets">
             @for (t of w.targets === 'SELF' && !w.saveAbility && p.budget === null ? [] : p.targets; track t.tokenId) {
               <li><span>{{ t.name }} @if (t.note) { <small class="muted">{{ t.note }}</small> }</span>
-                @if (w.saveAbility) {
+                @if (w.saveAbility && !t.autoFail) {
                   <label class="save"><span class="muted">d20 {{ signed(t.saveBonus ?? 0) }}</span>
                     <input type="number" min="1" max="20" inputmode="numeric" [attr.aria-label]="'d20 de ' + t.name" [ngModel]="saves()[t.tokenId]" (ngModelChange)="setSave(t.tokenId, $event)" /></label>
                 }
@@ -383,7 +383,7 @@ export class ActionPanelComponent {
     const sum = Object.values(this.amounts()).reduce((x, y) => x + (y || 0), 0);
     return !!p && !p.blocked && (!p.power.dice || this.damage() !== null)
       && (p.budget === null || (sum > 0 && sum <= p.budget))
-      && (!p.power.saveAbility || p.targets.every((t) => this.d20(this.saves()[t.tokenId])));
+      && (!p.power.saveAbility || p.targets.every((t) => t.autoFail || this.d20(this.saves()[t.tokenId])));
   });
 
   readonly spells = computed(() => [...(this.a.options()?.spells ?? [])]

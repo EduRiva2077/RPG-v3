@@ -66,7 +66,7 @@ public final class ActionDtos {
     ) {
     }
 
-    public record PowerTarget(UUID tokenId, String name, Integer saveBonus, String note, String problem) {
+    public record PowerTarget(UUID tokenId, String name, Integer saveBonus, boolean autoFail, String note, String problem) {
     }
 
     /** budget é quanto pode ser repartido; null quando o poder não reparte. */

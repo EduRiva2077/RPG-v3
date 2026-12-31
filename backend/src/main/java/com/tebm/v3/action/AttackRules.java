@@ -134,13 +134,13 @@ final class AttackRules {
         if (helpless && !theirs.contains(INCONSCIENTE)) {
             advantage.add("alvo inconsciente");
         }
-        if (theirs.contains(CAIDO)) {
+        if (helpless || theirs.contains(CAIDO) || theirs.contains(INCONSCIENTE)) { // inconsciente também está caído
             (distance <= SQUARE_M + EPSILON ? advantage : disadvantage).add("alvo caído");
         }
         if (theirs.contains(INVISIVEL)) {
             disadvantage.add("alvo invisível");
         }
-        if (target.getStance() == Stance.ESQUIVANDO && incapacity(target) == null) {
+        if (dodging(target) && !theirs.contains(CEGO) && !mine.contains(INVISIVEL)) { // só contra quem ele vê
             disadvantage.add("alvo esquivando");
         }
 
@@ -165,10 +165,25 @@ final class AttackRules {
         return n > 0 ? "+" + n : String.valueOf(n);
     }
 
+    /** Esquivar se perde incapacitado ou com deslocamento 0 (PDF p. 192). */
+    private static boolean dodging(Token t) {
+        return t.getStance() == Stance.ESQUIVANDO && incapacity(t) == null && t.currentSpeedM() > 0
+                && t.getConditions().stream().noneMatch(Condition::preventsMovement);
+    }
+
+    /** Atordoado, inconsciente, paralisado e petrificado falham em Força e Destreza sem rolar (Apêndice A, PDF p. 289-291). */
+    static boolean autoFail(Token t, String ability) {
+        return ("FOR".equals(ability) || "DES".equals(ability)) && (t.getHitPoints() == 0
+                || t.getConditions().stream().anyMatch(c -> c == ATORDOADO || c == INCONSCIENTE || c == PARALISADO || c == PETRIFICADO));
+    }
+
     /** O que muda na resistência do alvo; null quando nada muda. */
     static String saveNote(Token t, String ability, boolean magic) {
         if (ability == null) {
             return null;
+        }
+        if (autoFail(t, ability)) {
+            return "Falha automática";
         }
         List<String> notes = new ArrayList<>();
         if (ability.equals("DES") && t.getConditions().contains(IMPEDIDO)) {
@@ -177,7 +192,7 @@ final class AttackRules {
         if (t.getExhaustion() >= 3) {
             notes.add("Desvantagem: exausto");
         }
-        if (ability.equals("DES") && t.getStance() == Stance.ESQUIVANDO) {
+        if (ability.equals("DES") && dodging(t)) {
             notes.add("Vantagem: esquivando");
         }
         if (magic && t.currentDefenses().magicResistance()) {

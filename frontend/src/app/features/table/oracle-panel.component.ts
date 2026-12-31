@@ -10,8 +10,8 @@ type Tab = 'ask' | 'book' | 'spells' | 'rulings';
 
 const VERDICTS: Record<OracleAnswer['verdict'], { label: string; note: string }> = {
   CAMPAIGN_RULE: { label: 'Regra da campanha', note: '' },
-  RULE_FOUND: { label: 'Regra encontrada', note: '' },
-  RELATED: { label: 'Interpretação', note: 'Não achei uma regra que responda direto. Estes trechos ajudam você a decidir.' },
+  RULE_FOUND: { label: 'Regra encontrada', note: 'O livro trata disto nestes trechos, do mais provável ao menos.' },
+  RELATED: { label: 'Regra relacionada', note: 'Não achei uma regra que responda direto. Estes trechos ajudam você a decidir.' },
   NOT_FOUND: { label: 'Não encontrado', note: 'Os livros não falam disso com essas palavras. Tente outros termos ou registre uma decisão.' },
 };
 
@@ -42,6 +42,9 @@ const VERDICTS: Record<OracleAnswer['verdict'], { label: string; note: string }>
             @if (verdicts[r.verdict].note) { <p>{{ verdicts[r.verdict].note }}</p> }
           </div>
           @for (d of r.rulings; track d.id) { <article><h4>{{ d.title }}</h4><p class="text">{{ d.ruling }}</p></article> }
+          @for (d of r.similar; track d.id) {
+            <details><summary><strong>{{ d.title }}</strong><span class="muted">Decisão sobre assunto parecido</span></summary><p class="text">{{ d.ruling }}</p></details>
+          }
           @for (p of r.passages; track $index) {
             <details [open]="$first && !r.rulings.length">
               <summary><strong>{{ p.title }}</strong><span class="muted">{{ p.source }}, p. {{ p.page }}</span></summary>

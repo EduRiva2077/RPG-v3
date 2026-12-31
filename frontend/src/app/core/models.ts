@@ -604,7 +604,7 @@ export interface PowerPreview {
   power: Power;
   blocked: string | null;
   budget: number | null;
-  targets: { tokenId: string; name: string; saveBonus: number | null; note: string | null; problem: string | null }[];
+  targets: { tokenId: string; name: string; saveBonus: number | null; autoFail: boolean; note: string | null; problem: string | null }[];
 }
 
 export interface AttackRequest {
@@ -736,6 +736,8 @@ export interface Passage {
 export interface OracleAnswer {
   verdict: 'CAMPAIGN_RULE' | 'RULE_FOUND' | 'RELATED' | 'NOT_FOUND';
   rulings: Ruling[];
+  /** Decisões sobre assunto parecido: não respondem à pergunta. */
+  similar: Ruling[];
   passages: Passage[];
 }
 

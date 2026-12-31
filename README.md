@@ -168,6 +168,9 @@ resultado: defesas do alvo, vantagem, cobertura, usos gastos e efeitos ativos.
 
 Continua com o Mestre: o texto livre de magias e de vários poderes (o sistema conta o uso e mostra um lembrete),
 formas animais (entram como PV temporários), cobertura dada por objetos e paredes no caminho de magias de área.
+Também: o bônus da cobertura na resistência de Destreza, espremer-se em espaço apertado, de quem vem o medo do amedrontado (o sistema
+sempre dá a desvantagem; troque em **Vantagem** quando a fonte não estiver à vista) e um teste de concentração por fonte de dano (o
+sistema guarda só o de CD mais alta). Os testes em `backend/src/test/java/com/tebm/v3/rules` citam a página do livro de cada regra.
 
 Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` no `.env`
 (ex.: `ALLOWED_ORIGINS=http://localhost:4200,http://192.168.0.10:4200`).
