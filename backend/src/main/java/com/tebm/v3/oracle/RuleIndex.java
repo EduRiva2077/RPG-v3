@@ -59,6 +59,10 @@ class RuleIndex {
         thread.start();
     }
 
+    boolean isReady() {
+        return index != null;
+    }
+
     /** Uma pergunta que chega antes do fim espera o mesmo índice. */
     private Index index() {
         if (index == null) {

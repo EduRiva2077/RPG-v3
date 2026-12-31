@@ -43,6 +43,11 @@ public class OracleService {
         this.campaigns = campaigns;
     }
 
+    /** false enquanto os livros ainda estão sendo indexados, logo depois de iniciar. */
+    public boolean isReady() {
+        return index.isReady();
+    }
+
     @Transactional(readOnly = true)
     public Answer ask(UUID campaignId, String question) {
         boolean divine = campaigns.get(campaignId).divineRules();

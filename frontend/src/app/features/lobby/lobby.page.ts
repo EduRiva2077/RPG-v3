@@ -2,9 +2,13 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, forkJoin } from 'rxjs';
-import { Api, errorMessage } from '../../core/api';
+import { Observable, forkJoin, retry, tap, throwError, timer } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Api, errorMessage, unavailable } from '../../core/api';
 import { Campaign } from '../../core/models';
+
+const RETRY_MS = 3000;
+const STARTUP_MS = 5 * 60_000;
 
 @Component({
   selector: 'tebm-lobby-page',
@@ -23,6 +27,10 @@ import { Campaign } from '../../core/models';
           <button class="btn primary" [disabled]="busy() || !name.trim()">Criar campanha</button>
         </form>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        @if (waiting(); as w) {
+          <p class="lead" role="status">{{ w === 'STARTING' ? 'A mesa está iniciando. Em um computador modesto isso leva alguns minutos; esta página abre sozinha.'
+            : 'O sistema continua indisponível. Confira no terminal com docker compose ps; esta página segue tentando.' }}</p>
+        }
 
         <section class="panel" aria-label="Campanhas">
           @if (campaigns(); as list) {
@@ -84,6 +92,8 @@ export class LobbyPage {
   readonly campaigns = signal<Campaign[] | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** Sem resposta do sistema: iniciando ou parado. */
+  readonly waiting = signal<'STARTING' | 'DOWN' | null>(null);
   readonly editing = signal<string | null>(null);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   name = '';
@@ -92,8 +102,23 @@ export class LobbyPage {
 
   constructor() {
     effect(() => this.field()?.nativeElement.focus());
-    this.api.campaigns().subscribe({
-      next: (list) => this.campaigns.set(list),
+    const since = Date.now();
+    this.api.campaigns().pipe(
+      retry({ delay: (e) => {
+        if (!unavailable(e)) {
+          return throwError(() => e);
+        }
+        this.error.set(errorMessage(e));
+        this.waiting.set(Date.now() - since < STARTUP_MS ? 'STARTING' : 'DOWN');
+        return timer(RETRY_MS);
+      } }),
+      tap(() => this.waiting() && this.error.set('')),
+      takeUntilDestroyed(),
+    ).subscribe({
+      next: (list) => {
+        this.waiting.set(null);
+        this.campaigns.set(list);
+      },
       error: (e) => this.error.set(errorMessage(e)),
     });
   }

@@ -25,4 +25,5 @@ RUN RULES_DIR=/rules java -XX:ArchiveClassesAtExit=app.jsa -XX:TieredStopAtLevel
 EXPOSE 8080
 
 # Uma mesa, um usuário: iniciar rápido e caber em 8 GB valem mais que o pico de desempenho
-ENTRYPOINT ["java", "-XX:SharedArchiveFile=/app/app.jsa", "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC", "-Xmx256m", "-Xss512k", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
+ENV JAVA_HEAP=256m
+ENTRYPOINT ["sh", "-c", "exec java -XX:SharedArchiveFile=/app/app.jsa -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx$JAVA_HEAP -Xss512k -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=25 -XX:+ExitOnOutOfMemoryError -jar /app/app.jar"]

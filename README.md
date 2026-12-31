@@ -22,7 +22,7 @@ docker compose up --build
 
 - Frontend: http://localhost:4200  
 - Backend:  http://localhost:8080  
-- Health:   http://localhost:8080/api/health  
+- Estado:   http://localhost:4200/api/health (`UP`: dá para jogar; `oracle: LOADING`: só o Oráculo ainda lê os livros)  
 
 ### Computador modesto (i3 de 6ª geração, 8 GB)
 
@@ -37,6 +37,8 @@ docker compose up --build
   ```
 
 - Se a montagem ficar sem memória, faça uma parte por vez: `docker compose build backend` e depois `docker compose build frontend`.
+- O Java usa até 256 MB, com folga: em uma cena com 50 tokens e 150 objetos, ele manteve cerca de 60 MB ocupados. Para mudar, defina
+  `JAVA_HEAP` no `.env`. `node scripts/ci/carga.mjs http://localhost:4200` repete a medição em uma campanha que ele apaga no fim.
 - Deixe **Leve** ligado. Se o 3D ainda pesar, o botão **3D** troca para a vista de cima, em 2D.
 
 ## Usar a mesa

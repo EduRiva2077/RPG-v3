@@ -10,6 +10,8 @@ spring:
     # Uma mesa e a tela dos jogadores: poucas conexões e poucas threads atendem com folga e ocupam menos memória.
     hikari:
       maximum-pool-size: 4
+      # Com o banco fora do ar, o Mestre recebe o aviso em segundos, não em meio minuto.
+      connection-timeout: 5000
 
   jpa:
     open-in-view: false
@@ -54,3 +56,9 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
+      group:
+        # Vivo é o processo; pronto é poder jogar: banco e pasta de imagens. As migrations rodam antes de o servidor abrir.
+        readiness:
+          include: readinessState,db,assets

@@ -753,3 +753,9 @@ export const TERRAINS: { id: Terrain; label: string }[] = [
   { id: 'FOREST', label: 'Floresta' },
   { id: 'PARCHMENT', label: 'Pergaminho' },
 ];
+
+/** oracle LOADING: a mesa já funciona, e os livros ainda estão sendo preparados. */
+export interface Health {
+  status: 'UP' | 'DOWN';
+  oracle: 'READY' | 'LOADING';
+}

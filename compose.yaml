@@ -32,6 +32,8 @@ services:
       DB_USERNAME: ${POSTGRES_USER:-tebm}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-tebm_dev}
       ASSETS_DIR: /data/assets
+      # Memória do Java. 256m sobra para uma mesa; aumente no .env só se o backend reiniciar por falta dela.
+      JAVA_HEAP: ${JAVA_HEAP:-256m}
       RULES_DIR: /rules
       # Para abrir por outro endereço (ex.: http://192.168.0.10:4200), defina ALLOWED_ORIGINS no .env
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:4200,http://localhost}
@@ -45,7 +47,7 @@ services:
     ports:
       - "8080:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
