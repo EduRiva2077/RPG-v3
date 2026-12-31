@@ -172,17 +172,41 @@ Para abrir de outro aparelho pela rede, inclua o endereço em `ALLOWED_ORIGINS` 
 
 > Não há login: quem alcança a porta 4200 pode editar a mesa. Use só em rede de confiança.
 
+## Backup e restauração
+
+Campanhas, fichas, Crônica, forja, puzzles e imagens moram em volumes do Docker. O backup os guarda em um `.zip` fora dele, em
+`TEBM-Backups`, na sua pasta de usuário. No PowerShell, na pasta do projeto, com a mesa no ar:
+
+```powershell
+# Agora. A mesa pode continuar aberta.
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+
+# Todo dia às 23:00 (ou ao ligar o computador, se estava desligado), guardando os 15 últimos
+powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Horario 23:00 -Manter 15
+powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Remover
+
+# Conferir um arquivo sem mexer na mesa
+powershell -ExecutionPolicy Bypass -File scripts\verificar.ps1 "$HOME\TEBM-Backups\tebm-20270101-230000.zip"
+
+# Trocar os dados da mesa pelos do backup
+powershell -ExecutionPolicy Bypass -File scripts\restaurar.ps1 "$HOME\TEBM-Backups\tebm-20270101-230000.zip"
+```
+
+- Todo backup é restaurado em um banco temporário antes de ser dado como pronto, e leva a versão do banco e o SHA-256 de cada arquivo.
+- **Restaurar** pede para escrever `RESTAURAR` e antes guarda o que existe agora em um arquivo `-antes-de-restaurar`, que a limpeza
+  automática nunca apaga. Se o sistema não iniciar com os dados restaurados, a troca é desfeita.
+- Backup de uma versão anterior serve: o sistema atualiza o banco ao iniciar. De uma versão mais nova, é recusado.
+- Para outra pasta, use `-Destino D:\Backups` ou defina `TEBM_BACKUP_DIR`. Um pendrive ou outra máquina protege também contra a
+  perda do notebook.
+- Faça um backup antes de atualizar o sistema.
+
 ## Parar
 
 ```bash
 docker compose down
 ```
 
-## Apagar banco local
-
-```bash
-docker compose down -v
-```
+> `docker compose down -v` **apaga todas as campanhas e imagens**, sem volta. Para recomeçar do zero, faça um backup antes.
 
 ## Desenvolvimento local (sem Docker)
 
