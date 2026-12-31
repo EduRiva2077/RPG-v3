@@ -98,7 +98,7 @@ await step('puzzle: criar, errar, resolver, mostrar', async () => {
   await m.locator('tebm-puzzle-form button.primary').click(); await btn('Mostrar aos jogadores').click(); await players.getByText('Porta da Lua').first().waitFor({ timeout: 5000 });
   ok(!/\blua\b/.test((await players.locator('body').innerText())), 'solução vazou');
   await m.locator('input[name=answer]').fill('sol'); await m.locator('tebm-puzzle-panel .row button').click(); await until(async () => (await board()).scene.puzzles[0].attempts === 1, 'erro não contado');
-  await m.locator('input[name=answer]').fill('A LUA'); await m.locator('tebm-puzzle-panel .row button').click(); await until(async () => (await board()).scene.puzzles[0].status === 'SOLVED', 'não resolveu');
+  await until(async () => !(await m.locator('input[name=answer]').inputValue()), 'campo não limpou'); await m.locator('input[name=answer]').fill('A LUA'); await m.locator('tebm-puzzle-panel .row button').click(); await until(async () => (await board()).scene.puzzles[0].status === 'SOLVED', 'não resolveu');
 });
 await step('névoa esconde o token dos jogadores', async () => {
   await btn('Névoa').click(); await m.getByLabel('Névoa de guerra nesta cena').click(); await until(async () => (await board()).scene.fogEnabled, 'névoa');
