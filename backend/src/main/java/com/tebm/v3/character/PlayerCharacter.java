@@ -7,6 +7,7 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import com.tebm.v3.item.Coins;
 import com.tebm.v3.item.InventoryEntry;
@@ -49,6 +50,10 @@ public class PlayerCharacter {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Duas gravações simultâneas: a segunda é recusada em vez de apagar a primeira. */
+    @Version
+    private Long version;
 
     protected PlayerCharacter() {
     }

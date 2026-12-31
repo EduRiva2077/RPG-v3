@@ -13,6 +13,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -197,6 +198,10 @@ public class Token {
     @Convert(converter = TokenColumns.Divine.class)
     @Column(columnDefinition = "text")
     private DivineSheet divine;
+
+    /** Duas gravações simultâneas: a segunda é recusada em vez de apagar a primeira. */
+    @Version
+    private Long version;
 
     protected Token() {
     }

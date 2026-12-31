@@ -1,5 +1,6 @@
 package com.tebm.v3.common;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -21,6 +22,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(RuleViolationException.class)
     public ProblemDetail ruleViolation(RuleViolationException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ProblemDetail simultaneous(OptimisticLockingFailureException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Outra ação mudou isto no mesmo instante, e nada foi salvo. Confira a mesa e tente de novo.");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
