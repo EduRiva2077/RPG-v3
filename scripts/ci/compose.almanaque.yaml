@@ -1,0 +1,6 @@
+# A mesa de laboratório com o almanaque de teste no lugar dos livros. Some às outras duas:
+#   docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml -f scripts/ci/compose.almanaque.yaml up -d --build --wait
+services:
+  backend:
+    volumes:
+      - ./backend/src/test/resources/livros-de-teste:/rules:ro

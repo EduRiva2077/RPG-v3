@@ -211,6 +211,8 @@ powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
 
 # Todo dia às 23:00 (ou ao ligar o computador, se estava desligado), guardando os 15 últimos
 powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Horario 23:00 -Manter 15
+# Quando rodou pela última vez e se deu certo
+powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Estado
 powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Remover
 
 # Conferir um arquivo sem mexer na mesa
@@ -226,6 +228,13 @@ powershell -ExecutionPolicy Bypass -File scripts\restaurar.ps1 "$HOME\TEBM-Backu
 - Backup de uma versão anterior serve: o sistema atualiza o banco ao iniciar. De uma versão mais nova, é recusado.
 - Para outra pasta, use `-Destino D:\Backups` ou defina `TEBM_BACKUP_DIR`. Um pendrive ou outra máquina protege também contra a
   perda do notebook.
+- **`-incompleto` no nome** quer dizer que alguma imagem do banco falta ou está cortada no disco. O arquivo serve para recuperar o
+  resto e nunca faz apagar um backup completo. Envie a imagem de novo na mesa, e o próximo sai completo.
+- **Caiu a luz no meio de uma restauração?** Os dados de antes continuam guardados. Rode `scripts\restaurar.ps1 -Recuperar`.
+- Backup, conferência e restauração não rodam ao mesmo tempo: o segundo espera um minuto e desiste com aviso. Com o Docker
+  desligado, o backup agendado falha e fica anotado; `-Estado` mostra.
+- Restaure só arquivos feitos por você: a conferência prova que o arquivo está inteiro, não quem o fez.
+- Os livros não entram no backup. Copie a pasta `livros` à parte.
 - Faça um backup antes de atualizar o sistema.
 
 ## Parar

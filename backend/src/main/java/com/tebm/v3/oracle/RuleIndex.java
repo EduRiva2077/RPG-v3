@@ -31,18 +31,21 @@ class RuleIndex {
 
     /**
      * coverage: quanto da pergunta, ponderado pela raridade das palavras, aparece no trecho (0 a 1).
-     * titled: o título do trecho fala do que foi perguntado.
+     * focus: quanto do título, ponderado do mesmo jeito, foi perguntado (0 a 1). "Poção de Invulnerabilidade" cobre "beber uma poção",
+     * mas quase todo o título é outro assunto.
      */
-    record Hit(Document document, double score, double coverage, boolean titled) {
+    record Hit(Document document, double score, double coverage, double focus) {
     }
 
     private record Posting(int document, int count) {
     }
 
     private static final int STEM = 6;
+    private static final int EXACT = 4;
     private static final Set<String> STOP = new HashSet<>(List.of(("a o as os um uma uns umas de do da dos das em no na nos nas e ou que se por para com "
             + "como qual quais quando quanto quanta quantos quantas onde quem ser esta estao sao foi tem ter pode posso podem eu ele ela eles meu minha "
-            + "seu sua ao aos mais mas isso isto esse essa este esta fazer faz funciona acontece sobre regra regras preciso existe entao").split(" ")));
+            + "seu sua ao aos mais mas isso isto esse essa este esta fazer faz funciona acontece sobre regra regras preciso existe entao estar funcionam alguem num numa "
+            + "faco fico uso dou ganho consigo quero devo vou tenho estou sou levo").split(" ")));
 
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern BREAK = Pattern.compile("[^a-z0-9]+");
@@ -52,7 +55,8 @@ class RuleIndex {
             Map.entry("ca", List.of("armadura")), Map.entry("cd", List.of("dificuldade")), Map.entry("pv", List.of("vida")),
             Map.entry("atacar", List.of("ataque")), Map.entry("curar", List.of("cura")), Map.entry("lutar", List.of("combate")), Map.entry("cavalo", List.of("montaria", "montado")), Map.entry("cair", List.of("queda", "caído")),
             Map.entry("correr", List.of("disparada")), Map.entry("fugir", List.of("desengajar")), Map.entry("segurar", List.of("agarrar")),
-            Map.entry("desmaiado", List.of("inconsciente")), Map.entry("envenenar", List.of("envenenado")), Map.entry("slot", List.of("espaço")))
+            Map.entry("desmaiado", List.of("inconsciente")), Map.entry("envenenar", List.of("envenenado")), Map.entry("slot", List.of("espaço")),
+            Map.entry("inimigo", List.of("criatura")), Map.entry("debaixo", List.of("submerso")), Map.entry("embaixo", List.of("submerso")))
             .entrySet().stream().collect(Collectors.toUnmodifiableMap(e -> terms(e.getKey()).getFirst(),
                     e -> e.getValue().stream().flatMap(w -> terms(w).stream()).toList()));
 
@@ -88,7 +92,7 @@ class RuleIndex {
         return index;
     }
 
-    private record Index(List<Document> documents, Map<String, List<Posting>> postings, int[] lengths, double averageLength, List<Set<String>> titles) {
+    private record Index(List<Document> documents, Map<String, List<Posting>> postings, int[] lengths, double averageLength, List<Set<String>> titles, List<Set<String>> names) {
     }
 
     private static Index build(Compendium compendium) {
@@ -111,6 +115,10 @@ class RuleIndex {
         for (Section s : compendium.divine()) {
             documents.add(new Document(s.source(), s.chapter(), s.title(), s.text(), s.page(), 1));
         }
+        // "Proficiências" e "Equipamento" se repetem em cada classe: são partes de outro assunto, e não o assunto.
+        Map<String, Long> repeated = documents.stream().collect(Collectors.groupingBy(Document::title, Collectors.counting()));
+        documents.replaceAll(d -> repeated.get(d.title()) < 3 ? d
+                : new Document(d.source(), d.chapter(), d.title(), d.text(), d.page(), d.weight() / 2));
         int[] lengths = new int[documents.size()];
         for (int d = 0; d < documents.size(); d++) {
             Map<String, Integer> counts = new HashMap<>();
@@ -126,7 +134,8 @@ class RuleIndex {
             }
         }
         return new Index(documents, postings, lengths, Math.max(1, Arrays.stream(lengths).average().orElse(1)),
-                documents.stream().map(d -> Set.copyOf(terms(d.title()))).toList());
+                documents.stream().map(d -> Set.copyOf(terms(d.title()))).toList(),
+                documents.stream().map(d -> Set.copyOf(words(d.title()))).toList());
     }
 
     /** Capítulos de regra pesam mais que ambientação. */
@@ -140,6 +149,7 @@ class RuleIndex {
         Index index = index();
         List<Document> documents = index.documents();
         Set<String> query = new LinkedHashSet<>(terms(question));
+        Set<String> name = Set.copyOf(words(question));
         double[] scores = new double[documents.size()];
         double[] covered = new double[documents.size()];
         double total = 0;
@@ -164,8 +174,12 @@ class RuleIndex {
             if (scores[d] > 0 && (divine || !documents.get(d).source().equals(Compendium.DIVINE))) {
                 double coverage = covered[d] / all;
                 Set<String> title = index.titles().get(d);
-                double named = title.isEmpty() ? 0 : (double) title.stream().filter(asked::contains).count() / title.size();
-                hits.add(new Hit(documents.get(d), scores[d] * documents.get(d).weight() * (0.4 + 0.6 * coverage) * (1 + named), coverage, named > 0));
+                double whole = title.stream().mapToDouble(t -> rarity(index, t)).sum();
+                double named = title.stream().filter(asked::contains).mapToDouble(t -> rarity(index, t)).sum();
+                double focus = whole == 0 ? 0 : named / whole;
+                double score = scores[d] * documents.get(d).weight() * (0.4 + 0.6 * coverage) * (1 + focus + Math.min(1, named / all));
+                // Quem diz o nome inteiro quer aquilo: "poção de cura" não é "cura", e "teste resistido" não é "teste de resistência".
+                hits.add(new Hit(documents.get(d), !name.isEmpty() && index.names().get(d).equals(name) ? score * EXACT : score, coverage, focus));
             }
         }
         hits.sort(Comparator.comparingDouble(Hit::score).reversed());
@@ -199,15 +213,20 @@ class RuleIndex {
 
     /** Palavras sem acento, cortadas no radical: "arremessar" e "arremesso" se encontram. */
     static List<String> terms(String text) {
+        return words(text).stream().map(w -> w.length() > STEM ? w.substring(0, STEM) : w).toList();
+    }
+
+    /** Palavras inteiras, sem acento, no singular e sem as que não dizem o assunto. */
+    private static List<String> words(String text) {
         String plain = MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
-        List<String> terms = new ArrayList<>();
+        List<String> words = new ArrayList<>();
         for (String w : BREAK.split(plain)) {
-            if (w.length() < 2 || STOP.contains(w)) {
+            if (w.isEmpty() || STOP.contains(w) || w.length() < 2 && !Character.isDigit(w.charAt(0))) { // "0 pontos de vida" precisa do 0
                 continue;
             }
-            String t = w.length() > 3 && w.endsWith("s") ? w.substring(0, w.length() - 1) : w;
-            terms.add(t.length() > STEM ? t.substring(0, STEM) : t);
+            words.add(w.length() > 4 && w.endsWith("oes") ? w.substring(0, w.length() - 3) + "ao" // poções, ações, condições
+                    : w.length() > 3 && w.endsWith("s") ? w.substring(0, w.length() - 1) : w);
         }
-        return terms;
+        return words;
     }
 }

@@ -207,7 +207,7 @@ final class MonsterPowers {
         }
         Set<String> found = new LinkedHashSet<>();
         for (String item : text.substring(from).replaceAll("\\([^)]*\\)", " ")
-                .split("[,:;.*]|\\d[°º] nível|\\d/[Dd]ia(?: cada)?|À vontade|Truques")) {
+                .split("[,:;.*]|\\d[°º] nível|\\d/[Dd]ia(?: cada)?|À vontade|Truques|(?:RE)?AÇÕES")) {
             String id = known.get(SourceText.slug(item));
             if (id != null) {
                 found.add(id);

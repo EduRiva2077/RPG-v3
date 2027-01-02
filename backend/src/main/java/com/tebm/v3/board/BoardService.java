@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Só leitura: monta a visão da mesa a partir dos domínios. */
 @Service
@@ -66,6 +67,13 @@ public class BoardService {
     /** A cena que o Mestre escolheu mostrar; null antes da primeira. */
     public DisplayResponse display() {
         return scenes.findFirstByPresentedAtNotNullOrderByPresentedAtDesc().map(this::display).orElse(null);
+    }
+
+    /** A imagem está na cena que os jogadores veem agora? É tudo o que a porta deles pode entregar. */
+    public boolean shows(UUID assetId) {
+        DisplayResponse d = display();
+        return d != null && Stream.concat(Stream.of(d.mapAssetId(), d.puzzle() == null ? null : d.puzzle().imageAssetId()),
+                d.tokens().stream().map(DisplayToken::imageAssetId)).anyMatch(assetId::equals);
     }
 
     public DisplayResponse display(UUID sceneId) {

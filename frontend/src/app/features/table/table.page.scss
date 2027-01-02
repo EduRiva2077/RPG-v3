@@ -91,6 +91,7 @@ tebm-turn-strip { padding-left: .6rem; }
 .bottom {
   position: absolute;
   inset: auto .7rem .7rem;
+  z-index: 1; /* o que se preenche aqui nunca fica sob a barra de zoom */
   display: grid;
   justify-items: center;
   gap: .5rem;
@@ -109,8 +110,11 @@ tebm-turn-strip { padding-left: .6rem; }
   tebm-turn-strip { max-width: 60vw; }
 }
 
-/* Abaixo disso a barra do token encosta no zoom. */
-@media (max-width: 112rem) { .zoom { bottom: 5.4rem; } }
+/* Abaixo disso a barra do token encosta no zoom, que sobe; o painel da direita termina antes dele. */
+@media (max-width: 112rem) {
+  .zoom { bottom: 5.4rem; }
+  .side:not(.start) { max-height: calc(100% - 14rem); }
+}
 
 /* As alturas aqui combinam com a margem superior em BoardComponent.fit */
 @media (max-width: 75rem) {
@@ -118,18 +122,21 @@ tebm-turn-strip { padding-left: .6rem; }
   .left, .right { max-width: 100%; }
   .tools, .side { top: 8.4rem; }
   .side { max-height: calc(100% - 13.5rem); }
+  .side:not(.start) { max-height: calc(100% - 17.5rem); }
   .zoom { bottom: 5.4rem; }
 }
 @media (max-width: 60rem) {
   .right { flex-wrap: wrap; }
   tebm-turn-strip { flex: 1 0 100%; max-width: 100%; }
   .tools, .side { top: 11.6rem; }
-  .side { max-height: calc(100% - 13rem); }
+  .side ~ .zoom { display: none; }
+  .side, .side:not(.start) { max-height: calc(100% - 13rem); }
 }
 @media (max-width: 40rem) {
   h1 { max-width: 6.5rem; }
   .right .btn { padding-inline: .55rem; }
   .tools { display: flex; top: auto; bottom: 9.5rem; }
+  .bottom { z-index: auto; }
   .side, .side.start { left: .7rem; right: .7rem; width: auto; z-index: 2; }
   .zoom { display: none; }
 }

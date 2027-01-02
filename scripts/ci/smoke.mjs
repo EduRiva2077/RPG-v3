@@ -32,7 +32,7 @@ function png() {
   head[8] = 8;
   head[9] = 2;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head),
-    chunk('IDAT', deflateSync(Buffer.alloc(14, 90))), chunk('IEND', Buffer.alloc(0))]);
+    chunk('IDAT', deflateSync(Buffer.from([0, 90, 30, 30, 30, 90, 30, 0, 30, 30, 90, 90, 90, 30]))), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** O que precisa sobreviver. Só campos que existem em todas as versões: o resto pode crescer. */
@@ -85,6 +85,10 @@ async function create() {
     const players = async (method, path) => (await fetch(process.env.PLAYERS_URL + path, { method, redirect: 'manual' })).status;
     assert.equal(await players('GET', '/api/v1/display'), 200);
     assert.equal(await players('GET', `/api/v1/assets/${image}`), 200);
+    const hidden = new FormData();
+    hidden.append('file', new Blob([png()], { type: 'image/png' }), 'segredo.png');
+    const secret = (await call('POST', '/api/v1/assets', hidden, 201)).id;
+    assert.equal(await players('GET', `/api/v1/assets/${secret}`), 404, 'a porta dos jogadores entregou uma imagem que não está na tela');
     assert.equal(await players('GET', '/exibicao'), 200);
     for (const [method, path] of [['GET', scene], ['GET', '/api/v1/campaigns'], ['GET', hero], ['POST', `${scene}/undo`], ['DELETE', campaign],
       ['POST', '/api/v1/display'], ['POST', '/api/v1/assets'], ['GET', '/api/v1/display/../campaigns'], ['GET', '/api/v1/assets/..%2fcampaigns']]) {

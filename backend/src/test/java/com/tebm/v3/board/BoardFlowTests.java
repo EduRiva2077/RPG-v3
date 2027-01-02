@@ -1,6 +1,5 @@
 package com.tebm.v3.board;
 
-import com.tebm.v3.NeedsBooks;
 import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -232,7 +231,6 @@ class BoardFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void weaponAttackUsesSheetRangeAndArmorClass() throws Exception {
         String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
         String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
@@ -256,7 +254,6 @@ class BoardFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void attackRollModeFollowsConditionsAndDistance() throws Exception {
         String hero = addToken("Laufey", "PLAYER", "MEDIUM", 0.75, 0.75);
         String orc = addToken("Orc", "ENEMY", "MEDIUM", 2.25, 0.75);
@@ -273,7 +270,6 @@ class BoardFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void fireballHitsTheAreaAndSpendsASlot() throws Exception {
         String mage = addToken("Olive", "PLAYER", "MEDIUM", 0.75, 0.75);
         String a = addToken("Orc", "ENEMY", "MEDIUM", 15.75, 9.75);
@@ -302,7 +298,6 @@ class BoardFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void damageThreatensConcentrationAndZeroHitPointsStartsDeathSaves() throws Exception {
         String mage = addToken("Olive", "PLAYER", "MEDIUM", 0.75, 0.75);
         call(HttpMethod.PUT, scene + "/tokens/" + mage, 200, mage());
@@ -352,7 +347,6 @@ class BoardFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void oracleQuotesTheBookAndCampaignRulingsComeFirst() throws Exception {
         JsonNode answer = ask("Quanto de bônus na CA dá a meia-cobertura?");
         assertThat(answer.get("verdict").asText()).isEqualTo("RULE_FOUND");
