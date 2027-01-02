@@ -131,6 +131,35 @@ jobs:
         if: failure()
         run: $LAB logs --tail 200
 
+  session:
+    name: Sessão no navegador, em 2D e em 3D
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix scripts/ci playwright-core@1.66.1
+          npx --prefix scripts/ci playwright-core install --with-deps --no-shell chromium
+          echo "CHROME_BIN=$(ls ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome)" >> "$GITHUB_ENV"
+      - name: Mesa com o almanaque de teste, sem os livros
+        run: docker compose -p tebm-lab -f compose.yaml -f scripts/ci/compose.lab.yaml -f scripts/ci/compose.almanaque.yaml up -d --build --wait --wait-timeout 600
+      - name: Sessão em 2D
+        run: node scripts/ci/sessao.mjs http://localhost:14200
+        env: { VISTA: 2d, PROVAS: provas }
+      - name: Sessão em 3D leve
+        if: success() || failure()
+        run: node scripts/ci/sessao.mjs http://localhost:14200
+        env: { VISTA: 3d, PROVAS: provas }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: sessao
+          path: provas
+
   windows:
     name: Scripts no Windows PowerShell 5.1
     runs-on: windows-latest

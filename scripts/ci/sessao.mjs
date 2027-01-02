@@ -1,9 +1,15 @@
-// Uma sessão inteira no navegador, com o Mestre e a tela dos jogadores. Cria uma campanha: use só na mesa de laboratório, com os livros.
-//   npm install --no-save playwright-core
-//   CHROME_BIN=/caminho/do/chrome node scripts/ci/sessao.mjs http://localhost:14200
+// Uma sessão inteira no navegador, com o Mestre e a tela dos jogadores. Cria uma campanha: use só na mesa de laboratório, com os
+// livros ou com o almanaque de teste (scripts/ci/compose.almanaque.yaml).
+//   npm install --no-save --prefix scripts/ci playwright-core
+//   CHROME_BIN=/caminho/do/chrome VISTA=3d node scripts/ci/sessao.mjs http://localhost:14200
+// VISTA é 2d (padrão) ou 3d, que usa a qualidade leve. Com PROVAS=pasta, guarda ali uma tela de cada passo que falhar e o rastro da sessão.
+import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const URL_ = process.argv[2] ?? 'http://localhost:14200';
+const VISTA = process.env.VISTA ?? '2d';
+const PROVAS = process.env.PROVAS;
+if (PROVAS) mkdirSync(PROVAS, { recursive: true });
 const open = () => chromium.launch({ executablePath: process.env.CHROME_BIN,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const api = async (m, p, b) => { const r = await fetch(URL_ + p, { method: m, body: b && JSON.stringify(b), headers: { 'Content-Type': 'application/json' } });
@@ -17,7 +23,8 @@ function watch(page, name, log) {
 const log = [], res = [];
 const b = await open();
 const ctx = await b.newContext({ viewport: { width: 1366, height: 768 }, locale: 'pt-BR' });
-await ctx.addInitScript(() => localStorage.setItem('tebm-vista', '2d'));
+if (PROVAS) await ctx.tracing.start({ screenshots: true, snapshots: true });
+await ctx.addInitScript((v) => { localStorage.setItem('tebm-vista', v); localStorage.setItem('tebm-qualidade', 'leve'); }, VISTA);
 const m = await ctx.newPage(); watch(m, 'mestre', log); m.setDefaultTimeout(8000);
 let sceneId, ana, campaignId, players;
 const btn = (n, exact = true) => m.getByRole('button', { name: n, exact });
@@ -26,7 +33,10 @@ const tok = async (n) => (await board()).tokens.find((t) => t.name === n);
 const click = async (id) => { await m.locator(`[data-token="${id}"]`).first().dispatchEvent('focus'); await m.locator(`[data-token="${id}"] .disc`).click({ force: true }); };
 const ok = (c, msg) => { if (!c) throw Error(msg); };
 const until = async (f, msg) => { for (let i = 0; i < 40; i++) { if (await f()) return; await m.waitForTimeout(100); } throw Error(msg); };
-async function step(name, f) { try { const x = await f(); res.push(['OK', name, x ?? '']); } catch (e) { res.push(['FALHOU', name, e.message.split('\n').slice(0, 3).join(' ')]);  } }
+async function step(name, f) { try { const x = await f(); res.push(['OK', name, x ?? '']); } catch (e) {
+    res.push(['FALHOU', name, e.message.split('\n').slice(0, 3).join(' ')]);
+    if (PROVAS) await m.screenshot({ path: `${PROVAS}/${VISTA}-${String(res.length).padStart(2, '0')}.png` }).catch(() => {});
+  } }
 
 await step('criar campanha e cena pela tela', async () => {
   await m.goto(URL_); await m.fill('#name', 'Laboratório BloodMoon'); await btn('Criar campanha').click();
@@ -95,7 +105,9 @@ await step('próximo turno e rodada', async () => { await btn('Próximo turno').
 await step('puzzle: criar, errar, resolver, mostrar', async () => {
   await btn('Mestre').click(); await btn('Puzzles').first().click(); await btn('Criar puzzle').click();
   await m.locator('input[name=title]').fill('Porta da Lua'); await m.locator('textarea[name=text]').fill('Cresce sem comer.'); await m.locator('textarea[name=answers]').fill('lua');
-  await m.locator('tebm-puzzle-form button.primary').click(); await btn('Mostrar aos jogadores').click(); await players.getByText('Porta da Lua').first().waitFor({ timeout: 5000 });
+  const save = m.locator('tebm-puzzle-form button.primary'); await save.scrollIntoViewIfNeeded();
+  ok(await save.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'algo cobre o botão de salvar');
+  await save.click(); await btn('Mostrar aos jogadores').click(); await players.getByText('Porta da Lua').first().waitFor({ timeout: 5000 });
   ok(!/\blua\b/.test((await players.locator('body').innerText())), 'solução vazou');
   await m.locator('input[name=answer]').fill('sol'); await m.locator('tebm-puzzle-panel .row button').click(); await until(async () => (await board()).scene.puzzles[0].attempts === 1, 'erro não contado');
   await until(async () => !(await m.locator('input[name=answer]').inputValue()), 'campo não limpou'); await m.locator('input[name=answer]').fill('A LUA'); await m.locator('tebm-puzzle-panel .row button').click(); await until(async () => (await board()).scene.puzzles[0].status === 'SOLVED', 'não resolveu');
@@ -106,7 +118,12 @@ await step('névoa esconde o token dos jogadores', async () => {
   await btn('Revelar tudo').click();
 });
 await step('recarregar mantém tudo; encerrar', async () => { const x = await board(); await m.reload(); await m.locator(`[data-token="${foe.id}"]`).waitFor(); const y = await board(); ok(JSON.stringify(x.tokens) === JSON.stringify(y.tokens), 'mudou'); if (!(await btn('Encerrar').count())) await btn('Mestre').click(); await btn('Encerrar').click(); await until(async () => !(await board()).scene.round, 'não encerrou'); });
+await step('o tabuleiro está na vista pedida', async () => {
+  ok((await m.locator('tebm-board canvas').count() > 0) === (VISTA === '3d'), 'a vista trocou sozinha');
+});
+console.log(`Vista ${VISTA}`);
 for (const r of res) console.log(r.join('  '));
 console.log('avisos/erros de navegador:', log.length ? '\n' + [...new Set(log)].join('\n') : 'nenhum');
+if (PROVAS && res.some((r) => r[0] !== 'OK')) await ctx.tracing.stop({ path: `${PROVAS}/${VISTA}-rastro.zip` });
 await b.close();
 process.exit(res.some((r) => r[0] !== 'OK') || log.length ? 1 : 0);

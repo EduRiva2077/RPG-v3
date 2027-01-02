@@ -3,11 +3,13 @@
 O que foi executado em um ambiente Linux de teste, em um banco separado, e o que ainda depende do computador do Mestre.
 
 ## Executado e aprovado
-- Backend: 148 testes, com os livros na pasta; sem eles, como na CI, 70 são pulados, em H2 e em PostgreSQL 17 com as migrations. Frontend: 37 testes.
+- Backend: 170 testes, em H2 e em PostgreSQL 17 com as migrations, com o almanaque de teste e com os livros. Sem os livros, como na CI,
+  rodam 143; os 27 pulados conferem os próprios livros (aparecem como 12, porque um teste com vários casos conta uma vez). Frontend: 37.
+- Regras calculadas e o teste de cada uma: [REGRAS.md](REGRAS.md).
 - Sessão no navegador (`scripts/ci/sessao.mjs`): campanha, cena, bestiário, iniciativa, ataque, desfazer, Oráculo, queda a 0 PV, cura, mochila,
-  turnos, puzzle, névoa e tela dos jogadores, sem erro no console.
-- Backup, dados apagados, restauração e recusa de um backup cortado.
-- Porta 4201: mostra a cena e recusa mesa, fichas e comandos.
+  turnos, puzzle, névoa e tela dos jogadores, em 2D e em 3D leve, sem erro no console. Roda na CI.
+- Backup, dados apagados e restauração; backup incompleto, adulterado, sem espaço, simultâneo e interrompido no meio da troca.
+- Porta 4201: mostra a cena e recusa mesa, fichas, comandos e imagens que não estão na tela.
 - Trocar de 2D para 3D 16 vezes: um contexto WebGL vivo e memória estável.
 
 ## Falta executar no computador do Mestre
