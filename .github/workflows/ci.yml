@@ -104,6 +104,13 @@ jobs:
       - name: Backup e restauração
         shell: pwsh
         run: ./scripts/ci/backup-restore.ps1 -Banco tebm-lab-database-1 -Backend tebm-lab-backend-1 -Url $env:URL -Estado limpa.json
+      - name: Backup e restauração quando algo dá errado
+        shell: pwsh
+        run: |
+          sudo mkdir /mnt/pequena
+          sudo mount -t tmpfs -o size=8k,mode=1777 tmpfs /mnt/pequena
+          $env:TEBM_PASTA_PEQUENA = '/mnt/pequena'
+          ./scripts/ci/backup-falhas.ps1 -Banco tebm-lab-database-1 -Backend tebm-lab-backend-1 -Url $env:URL -Estado limpa.json
       - name: Atualização a partir da versão anterior
         run: |
           # Numa PR, a base; na main, o commit anterior.
@@ -140,9 +147,13 @@ jobs:
             foreach ($e in $erros) { Write-Host "$($_.Name): $($e.Message)"; $ruins++ }
           }
           if ($ruins) { exit 1 }
+      - name: Zip, SHA-256, trava e espaço
+        shell: powershell
+        run: .\scripts\ci\arquivos.ps1
       - name: Agendar e remover o backup diário
         shell: powershell
         run: |
           .\scripts\agendar.ps1 -Horario 23:30 -Destino "$env:RUNNER_TEMP\backups"
           Get-ScheduledTask -TaskName 'TEBM V3 - backup' | Out-Null
+          .\scripts\agendar.ps1 -Estado -Destino "$env:RUNNER_TEMP\backups"
           .\scripts\agendar.ps1 -Remover

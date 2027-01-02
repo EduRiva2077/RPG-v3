@@ -32,7 +32,7 @@ function png() {
   head[8] = 8;
   head[9] = 2;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head),
-    chunk('IDAT', deflateSync(Buffer.alloc(14, 90))), chunk('IEND', Buffer.alloc(0))]);
+    chunk('IDAT', deflateSync(Buffer.from([0, 90, 30, 30, 30, 90, 30, 0, 30, 30, 90, 90, 90, 30]))), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** O que precisa sobreviver. Só campos que existem em todas as versões: o resto pode crescer. */

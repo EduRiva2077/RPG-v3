@@ -15,15 +15,18 @@ param(
 $Arquivo = (Resolve-Path -LiteralPath $Arquivo).ProviderPath
 $mesa = Get-Mesa $Banco $Backend
 $pasta = New-PastaTemporaria
-$conferencia = 'tebm_conferencia_' + (Get-Date).ToString('yyyyMMddHHmmss')
+$trava = Enter-Trava $mesa
+$conferencia = 'tebm_conferencia_' + (New-Marca)
 try {
     $manifesto = Expand-Backup $Arquivo $pasta
     New-BancoDoDump $mesa (Join-Path $pasta 'banco.dump') $conferencia
-    Assert-Contagens $mesa $conferencia $manifesto
-    Write-Host "Backup íntegro. Feito em $(([datetime]$manifesto.criadoEm).ToString('dd/MM/yyyy HH:mm')), banco V$($manifesto.versaoDoBanco):"
+    Assert-Conteudo $mesa $conferencia $manifesto $pasta
+    $ausentes = @($manifesto.imagensAusentes | Where-Object { $_ })
+    Write-Host "Backup íntegro e $(if ($ausentes.Count) { 'INCOMPLETO' } else { 'completo' }). Feito em $(([datetime]$manifesto.criadoEm).ToString('dd/MM/yyyy HH:mm')), banco V$($manifesto.versaoDoBanco):"
     $manifesto.contagens.PSObject.Properties | ForEach-Object { Write-Host ("  {0,-24}{1}" -f $_.Name, $_.Value) }
-    if (@($manifesto.imagensAusentes).Count) { Write-Warning "$(@($manifesto.imagensAusentes).Count) imagem(ns) já faltava(m) quando o backup foi feito." }
+    if ($ausentes.Count) { Write-Warning "$($ausentes.Count) imagem(ns) já faltava(m) quando o backup foi feito: $($ausentes -join ', ')" }
 } finally {
     Remove-Banco $mesa $conferencia
     Remove-Item -LiteralPath $pasta -Recurse -Force -ErrorAction SilentlyContinue
+    Exit-Trava $trava
 }

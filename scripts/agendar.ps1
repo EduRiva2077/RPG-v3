@@ -6,6 +6,9 @@ O Docker Desktop precisa estar aberto e a mesa, no ar; sem isso o backup do dia 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Horario 23:30 -Manter 30
 .EXAMPLE
+powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Estado
+Mostra quando o backup rodou pela última vez e o resultado.
+.EXAMPLE
 powershell -ExecutionPolicy Bypass -File scripts\agendar.ps1 -Remover
 #>
 [CmdletBinding()]
@@ -13,6 +16,7 @@ param(
     [ValidatePattern('^([01]\d|2[0-3]):[0-5]\d$')][string]$Horario = '23:00',
     [string]$Destino = $(if ($env:TEBM_BACKUP_DIR) { $env:TEBM_BACKUP_DIR } else { Join-Path $HOME 'TEBM-Backups' }),
     [ValidateRange(0, 1000)][int]$Manter = 15,
+    [switch]$Estado,
     [switch]$Remover
 )
 $ErrorActionPreference = 'Stop'
@@ -20,6 +24,15 @@ $tarefa = 'TEBM V3 - backup'
 if ($Remover) {
     Unregister-ScheduledTask -TaskName $tarefa -Confirm:$false
     Write-Host 'Backup diário desligado. Os arquivos já feitos continuam na pasta.'
+    return
+}
+if ($Estado) {
+    $info = Get-ScheduledTask -TaskName $tarefa -ErrorAction SilentlyContinue | Get-ScheduledTaskInfo
+    if (-not $info) { Write-Host 'O backup diário não está agendado.'; return }
+    $resultado = switch ($info.LastTaskResult) { 0 { 'deu certo' } 267009 { 'está rodando agora' } 267011 { 'ainda não rodou' } default { "FALHOU (código $_)" } }
+    Write-Host "Última execução: $($info.LastRunTime), $resultado. Próxima: $($info.NextRunTime)."
+    $registro = Join-Path $Destino 'backup.log'
+    if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro -Tail 8 -Encoding UTF8 }
     return
 }
 if ("$Destino$PSScriptRoot" -match "['""]") { throw 'Escolha uma pasta sem aspas no nome.' }

@@ -16,5 +16,5 @@ O ambiente de teste desenha sem placa de vídeo, então os quadros por segundo m
 1. `.\scripts\backup.ps1` antes de atualizar, e `.\scripts\verificar.ps1` no arquivo criado.
 2. Recuperar os livros (README, "Livros"). `docker compose up -d --build --wait` e abrir a campanha: fichas, cenas e mapas iguais.
 3. 3D no modo Leve com a tela dos jogadores aberta no ultrawide: arrastar, girar e atacar sem travar. Se travar, usar 2D.
-4. `.\scripts\agendar.ps1` e conferir no Agendador de Tarefas.
+4. `.\scripts\agendar.ps1`, e no dia seguinte `.\scripts\agendar.ps1 -Estado`. Depois, `.\scripts\restaurar.ps1` com um backup de teste.
 5. Uma hora de jogo de verdade, com o Gerenciador de Tarefas aberto na memória.
