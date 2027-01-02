@@ -1,6 +1,5 @@
 package com.tebm.v3.character;
 
-import com.tebm.v3.NeedsBooks;
 import com.tebm.v3.TableTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,7 +35,6 @@ class CharacterFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void monkStrikesTwiceThenEarnsTheMartialArtsStrike() throws Exception {
         String monk = create("Kael", "MONGE", 5, "\"weapons\":[\"bordao\"]");
         String orc = enemy("Orc", 2.25, 0, 50);
@@ -98,7 +96,6 @@ class CharacterFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void sheetRefusesWhatTheClassCannotUse() throws Exception {
         assertThat(refused("MONGE", "\"weapons\":[\"espada-grande\"]")).contains("Monge não tem proficiência com Espada Grande");
         assertThat(refused("MAGO", "\"armor\":\"PLACAS\"")).contains("armaduras pesadas");
@@ -112,7 +109,6 @@ class CharacterFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void checkExplainsWhatAnUnsavedSheetCannotUse() throws Exception {
         JsonNode check = call(HttpMethod.POST, campaign + "/characters/check", 200,
                 sheet("Kael", "MONGE", 5, "\"weapons\":[\"espada-grande\"]"));
@@ -139,7 +135,6 @@ class CharacterFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void defeatedFoesGiveExperienceAndTheCharacterLevelsUp() throws Exception {
         String a = create("Kael", "MONGE", 1, "");
         String b = create("Lia", "GUERREIRO", 1, "");
@@ -236,7 +231,6 @@ class CharacterFlowTests {
     }
 
     @Test
-    @NeedsBooks
     void castingUsesTheActionAndRogueDashesWithTheBonusAction() throws Exception {
         String mage = place(create("Olive", "MAGO", 5, "\"spells\":[\"raio-de-fogo\",\"voo\"]"), 0.75, 0.75);
         String orc = enemy("Orc", 9.75, 0, 50);

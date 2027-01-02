@@ -1,6 +1,5 @@
 package com.tebm.v3.rules;
 
-import com.tebm.v3.NeedsBooks;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tebm.v3.TableTest;
@@ -50,7 +49,6 @@ class HandbookRulesTests {
 
     /** p. 194: 20 natural sempre acerta e é crítico; 1 natural sempre erra. Crítico dobra os dados, não o modificador (p. 196). */
     @Test
-    @NeedsBooks
     void naturalTwentyAndOneIgnoreArmorClass() throws Exception {
         String hero = hero(0.75);
         String wall = token("Muralha", "ENEMY", "MEDIUM", 2.25, 10, 60, 40);
@@ -162,7 +160,6 @@ class HandbookRulesTests {
 
     /** p. 289-290: contra um caído, vantagem a 1,5 m e desvantagem de longe; contra um inconsciente, de longe as duas se anulam. */
     @Test
-    @NeedsBooks
     void distanceMattersAgainstTheProneAndTheUnconscious() throws Exception {
         String hero = hero(0.75);
         String far = token("Longe", "PLAYER", "MEDIUM", 15.75, 10);
@@ -201,7 +198,6 @@ class HandbookRulesTests {
     /** p. 289-291: paralisado, atordoado, inconsciente e petrificado falham em Força e Destreza sem rolar, em magias e em poderes. */
     @ParameterizedTest
     @CsvSource({"PARALISADO", "ATORDOADO", "INCONSCIENTE", "PETRIFICADO"})
-    @NeedsBooks
     void helplessCreaturesFailStrengthAndDexteritySaves(String condition) throws Exception {
         String breath = call(HttpMethod.POST, campaign + "/homebrew/powers", 201, """
                 {"name":"Sopro","economy":"ACTION","uses":3,"recovery":"LONG","targets":"ONE","amount":"DAMAGE","dice":"6d6","bonus":0,"damageType":"fogo",
@@ -226,7 +222,6 @@ class HandbookRulesTests {
     /** p. 203: CD 10 ou metade do dano, o que for maior. */
     @ParameterizedTest
     @CsvSource({"1,10", "19,10", "21,10", "22,11", "35,17"})
-    @NeedsBooks
     void concentrationDifficulty(int amount, int dc) throws Exception {
         String mage = character("Ada", "MAGO", ",\"spells\":[\"voo\"]", 0.75);
         call(HttpMethod.POST, scene + "/spell", 200, """

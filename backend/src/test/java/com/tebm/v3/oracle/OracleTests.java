@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Perguntas como o Mestre as faz, com o trecho que as responde. */
 @TableTest
+@TestPropertySource(properties = "tebm.rules-dir=${TEST_RULES_DIR:../livros}")
 class OracleTests {
 
     @Autowired
