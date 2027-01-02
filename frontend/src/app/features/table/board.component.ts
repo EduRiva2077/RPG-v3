@@ -1,4 +1,5 @@
 import {
+  ApplicationRef,
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, NgZone, afterNextRender, computed, effect, inject, input, output, signal,
   untracked, viewChild,
 } from '@angular/core';
@@ -67,6 +68,7 @@ export interface Aim {
 export class BoardComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly zone = inject(NgZone);
+  private readonly app = inject(ApplicationRef);
   private readonly boardView = inject(BoardView);
   /** Trocar a qualidade refaz o canvas: a suavização de bordas só é escolhida ao criá-lo. */
   readonly light = this.boardView.light;
@@ -486,6 +488,8 @@ export class BoardComponent {
     if (!this.interactive() || (e.button > 1 && !this.solid()) || (e.target as Element).closest('button')) {
       return;
     }
+    // Em computador lento, o clique pode vir antes do quadro que avisa o mapa da mira ou do pincel recém-escolhidos.
+    this.app.tick();
     const p = this.local(e);
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, p);

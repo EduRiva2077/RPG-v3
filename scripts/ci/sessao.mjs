@@ -71,6 +71,20 @@ await step('iniciativa e combate', async () => {
   await btn('Começar combate').click(); await until(async () => (await board()).scene.activeTokenId === ana.id, 'vez errada');
   await players.getByText('Rodada 1').first().waitFor({ timeout: 5000 });
 });
+await step('clique no alvo antes de a tela se redesenhar não se perde', async () => {
+  if (!(await m.locator('tebm-context-bar').count())) await click(ana.id);
+  if (!(await m.locator('tebm-action-panel').count())) await btn('Ação').click();
+  await m.locator('tebm-action-panel button', { hasText: 'Espada longa' }).first().waitFor(); await m.waitForTimeout(400);
+  // Tudo na mesma tarefa: é o que acontece quando um computador lento demora a desenhar o próximo quadro.
+  await m.evaluate((id) => {
+    const r = document.querySelector(`[data-token="${id}"] .disc`).getBoundingClientRect();
+    const at = { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1, isPrimary: true, bubbles: true, button: 0 };
+    const map = document.querySelector('tebm-board'); map.setPointerCapture = () => {};
+    [...document.querySelectorAll('tebm-action-panel button')].find((b) => /espada longa/i.test(b.textContent)).click();
+    map.dispatchEvent(new PointerEvent('pointerdown', at)); map.dispatchEvent(new PointerEvent('pointerup', at));
+  }, foe.id);
+  await m.locator('input[name=first]').waitFor(); await m.getByText('Outras ações').click();
+});
 await step('ataque: alvo no mapa, d20 e dano', async () => {
   if (!(await m.locator('tebm-context-bar').count())) await click(ana.id);
   if (!(await m.locator('tebm-action-panel').count())) await btn('Ação').click();
