@@ -13,6 +13,8 @@ import com.tebm.v3.token.TokenRepository;
 import com.tebm.v3.token.TokenState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
@@ -24,8 +26,11 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -224,6 +229,78 @@ class IntegrityTests {
     }
 
     /** A ação muda a mesa, e desfazer devolve cena, tokens, turnos e mochila exatamente como estavam. */
+    /** Sequências sorteadas, desfeitas até o começo: cada passo volta exatamente ao que era, mesmo misturado com os outros. */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4})
+    void longMixedSequencesUnwindStepByStep(long seed) throws Exception {
+        String a = place(ana, 0.75, 0.75);
+        String b = place(bia, 6.75, 0.75);
+        String riddle = puzzle("Porta", "lua");
+        start(a, 20, b, 10);
+        Random dice = new Random(seed);
+        Deque<JsonNode> past = new ArrayDeque<>();
+        List<String> done = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            String t = scene + "/tokens/" + (dice.nextBoolean() ? a : b);
+            int cell = dice.nextInt(200);
+            JsonNode before = board();
+            String[] action = switch (dice.nextInt(12)) {
+                case 0 -> new String[] {"PATCH", t + "/position", "{\"x\":%s,\"y\":%s,\"mode\":\"MASTER\"}"
+                        .formatted(0.75 + 1.5 * dice.nextInt(15), 0.75 + 1.5 * dice.nextInt(10))};
+                case 1 -> new String[] {"POST", t + "/hit-points", "{\"delta\":-%d,\"magical\":false}".formatted(1 + dice.nextInt(12))};
+                case 2 -> new String[] {"POST", t + "/hit-points", "{\"delta\":%d,\"magical\":false}".formatted(1 + dice.nextInt(12))};
+                case 3 -> new String[] {"POST", t + "/temporary-hit-points", "{\"amount\":%d}".formatted(1 + dice.nextInt(9))};
+                case 4 -> new String[] {"PUT", t + "/conditions", "{\"conditions\":[\"%s\"]}".formatted(dice.nextBoolean() ? "CAIDO" : "CEGO")};
+                case 5 -> new String[] {"PUT", t + "/exhaustion", "{\"level\":%d}".formatted(dice.nextInt(5))};
+                case 6 -> new String[] {"POST", scene + "/combat/next-turn", ""};
+                case 7 -> new String[] {"POST", scene + "/cells", "{\"layer\":\"%s\",\"on\":%s,\"cells\":[%d,%d]}"
+                        .formatted(List.of("FOG", "DIFFICULT", "WALL").get(dice.nextInt(3)), dice.nextBoolean(), cell, cell + 1)};
+                case 8 -> new String[] {"PUT", scene + "/fog", "{\"enabled\":%s}".formatted(dice.nextBoolean())};
+                case 9 -> new String[] {"POST", scene + "/props", "{\"type\":\"PORTA\",\"x\":%d,\"y\":9,\"angle\":0,\"open\":false}"
+                        .formatted(1 + dice.nextInt(20))};
+                case 10 -> new String[] {"POST", scene + "/puzzles/" + riddle + "/attempt", "{\"text\":\"erro %d\"}".formatted(i)};
+                default -> new String[] {"POST", t + "/turn-action", "{\"action\":\"DODGE\"}"};
+            };
+            send(HttpMethod.valueOf(action[0]), action[1], action[2]); // o que a regra recusa não muda nada
+            if (!board().get("chronicle").equals(before.get("chronicle"))) {
+                past.push(before);
+                done.add(String.join(" ", action));
+            } else {
+                assertThat(board()).as("recusado: " + String.join(" ", action)).isEqualTo(before);
+            }
+        }
+        assertThat(past).hasSizeGreaterThan(20);
+        while (!past.isEmpty()) {
+            JsonNode expected = past.pop();
+            String action = done.removeLast();
+            JsonNode after = undo();
+            for (String part : List.of("scene", "tokens", "turnOrder", "chronicle")) {
+                assertThat(after.get(part)).as(action + " → " + part).isEqualTo(expected.get(part));
+            }
+        }
+    }
+
+    @Test
+    void twoUndosAtOnceNeverSkipAStep() throws Exception {
+        String a = place(ana, 0.75, 0.75);
+        for (int round = 0; round < 8; round++) {
+            List<JsonNode> steps = new ArrayList<>(List.of(board()));
+            for (int i = 0; i < 2; i++) {
+                call(HttpMethod.POST, scene + "/tokens/" + a + "/hit-points", 200, "{\"delta\":-1,\"magical\":false}");
+                steps.add(board());
+            }
+            List<Integer> answers = together(() -> send(HttpMethod.POST, scene + "/undo", "").getStatus(),
+                    () -> send(HttpMethod.POST, scene + "/undo", "").getStatus());
+            int undone = (int) answers.stream().filter(x -> x == 200).count();
+            assertThat(answers).allMatch(x -> x == 200 || x == 409).contains(200);
+            assertThat(token(board(), a)).isEqualTo(token(steps.get(2 - undone), a));
+            assertThat(board().get("chronicle")).isEqualTo(steps.get(2 - undone).get("chronicle"));
+            for (int i = undone; i < 2; i++) {
+                undo();
+            }
+        }
+    }
+
     private void undone(HttpMethod method, String url, String body) throws Exception {
         JsonNode before = board();
         JsonNode bag = character(ana).at("/sheet/inventory");

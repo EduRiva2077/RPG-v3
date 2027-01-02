@@ -13,6 +13,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,6 +74,29 @@ class OracleTests {
         assertThat(oracle.ask(campaign, "como que se por").verdict()).isEqualTo(Verdict.NOT_FOUND);
         // Há trechos próximos, mas nenhum responde: nunca como regra encontrada
         assertThat(oracle.ask(campaign, "nocautear em vez de matar").verdict()).isEqualTo(Verdict.RELATED);
+    }
+
+    /** Citar o trecho errado como regra é pior do que dizer que só achou algo parecido. */
+    @Test
+    @NeedsBooks
+    void answersTheQuestionsOfARealTable() throws IOException {
+        List<String> missed = new ArrayList<>();
+        List<String> wrong = new ArrayList<>();
+        List<String> questions = Files.readAllLines(Path.of("src/test/resources/perguntas-oraculo.txt")).stream()
+                .filter(l -> !l.isBlank() && !l.startsWith("#")).toList();
+        for (String line : questions) {
+            String[] parts = line.split("\\|");
+            Answer a = oracle.ask(campaign, parts[0]);
+            String first = a.passages().isEmpty() ? "" : a.passages().getFirst().title();
+            boolean right = parts[1].equals("-") ? a.verdict() != Verdict.RULE_FOUND : List.of(parts[1].split(";")).stream().anyMatch(first::equalsIgnoreCase);
+            if (!right) {
+                (a.verdict() == Verdict.RULE_FOUND ? wrong : missed).add(parts[0] + " → " + first);
+            }
+        }
+        assertThat(questions).hasSizeGreaterThan(140);
+        // Falha conhecida: cita o Guia do Mestre, sobre armas de fogo, antes do bônus de proficiência do Livro do Jogador.
+        assertThat(wrong).allMatch(w -> w.startsWith("O que é proficiência?"));
+        assertThat(missed.size()).as(missed.toString()).isLessThanOrEqualTo(questions.size() / 20);
     }
 
     @Test

@@ -32,6 +32,8 @@ public class OracleService {
 
     private static final double FOUND = 0.8;
     private static final double RELATED = 0.45;
+    /** Abaixo disto o título do trecho é sobre outra coisa: pode ajudar, mas não é a regra perguntada. */
+    private static final double FOCUSED = 0.6;
     /** A decisão responde quando cobre a pergunta e a pergunta cobre o título dela. */
     private static final double DECIDED = 0.75;
 
@@ -70,7 +72,7 @@ public class OracleService {
                 .filter(h -> h.coverage() >= RELATED).toList();
         Verdict verdict = !decisions.isEmpty() ? Verdict.CAMPAIGN_RULE
                 : hits.isEmpty() ? similar.isEmpty() ? Verdict.NOT_FOUND : Verdict.RELATED
-                : hits.getFirst().coverage() >= FOUND && hits.getFirst().titled() ? Verdict.RULE_FOUND : Verdict.RELATED;
+                : hits.getFirst().coverage() >= FOUND && hits.getFirst().focus() >= FOCUSED ? Verdict.RULE_FOUND : Verdict.RELATED;
         return new Answer(verdict, decisions, similar, hits.stream().map(RuleIndex.Hit::document)
                 .map(d -> new Passage(d.source(), d.chapter(), d.title(), d.text(), d.page())).toList());
     }

@@ -1,0 +1,149 @@
+# Perguntas de mesa e o que o Oráculo deve trazer primeiro: pergunta | títulos aceitos, separados por ; | - quando os livros não respondem
+Como beber uma poção?|Poções
+Como funciona agarrar?|Agarrado;Agarrar
+Posso empurrar um inimigo?|Encontrão em Uma Criatura
+O que é CA?|Classe de Armadura
+Quantos PV recupero no descanso curto?|Descanso Curto
+O que recupero no descanso longo?|Descanso Longo
+Quanto de bônus na CA dá a meia-cobertura?|Cobertura
+Terreno difícil|Terreno Difícil
+Ataque de oportunidade|Ataques de Oportunidade
+ataque com duas armas|Combater com Duas Armas
+Como funciona a concentração?|Concentração
+magia como ação bônus|Ação Bônus
+Atacar alguém invisível|Invisível;Atacantes e Alvos Não Vistos
+condição envenenado|Envenenado
+Quanto custa levantar depois de caído?|Estar Caído;Caído
+bola de fogo|Bola de Fogo
+dano de queda|Queda
+quantos itens posso sintonizar?|Sintonização
+lutar montado em um cavalo|Combate Montado
+O que acontece com 0 pontos de vida?|Caindo a 0 Pontos de Vida;Cair a 0 Pontos de Vida;Caindo Inconsciente
+Como são os testes de resistência à morte?|Testes de Resistência Contra a Morte;Testes de Resistência à Morte
+Como estabilizar uma criatura?|Estabilizando uma Criatura;Estabilizar uma Criatura
+Acerto crítico|Acertos Críticos;Acerto Crítico
+O que é surpresa?|Surpresa
+Como rolar iniciativa?|Iniciativa
+Ação de esquivar|Esquivar;Esquiva
+Ação de desengajar|Desengajar
+Ação de disparada|Disparada
+Ajudar um aliado|Ajudar;Ajuda
+Preparar uma ação|Preparar
+Esconder no combate|Esconder;Escondendo-se
+Vantagem e desvantagem|Vantagem e Desvantagem
+Quanto posso carregar?|Erguendo e Carregando
+Como funciona a exaustão?|Exaustão
+O que é estar paralisado?|Paralisado
+O que é estar atordoado?|Atordoado
+O que faz a condição impedido?|Impedido
+Condição amedrontado|Amedrontado
+O que é estar cego?|Cego
+Pontos de vida temporários|Pontos de Vida Temporários
+Resistência a dano|Resistência e Vulnerabilidade a Dano;Resistência a Dano e Vulnerabilidade
+Nocautear uma criatura|Nocauteando Um Criatura
+Combate debaixo da água|Combate Submerso
+Como funcionam os rituais?|Rituais
+Componente material da magia|Material (M);Componentes;Material
+Alvo de magia atrás de cobertura|Um Caminho Livre até o Alvo;Alvos;Cobertura
+Como combinar efeitos mágicos?|Combinando Efeitos Mágicos
+Mísseis mágicos|Mísseis Mágicos
+Qual o alcance de cura pelas mãos?|Cura pelas Mãos
+Como funciona o ataque furtivo?|Ataque Furtivo
+Fúria do bárbaro|Fúria
+Destruição divina|Destruição Divina
+Forma selvagem|Forma Selvagem
+Invocações místicas|Invocações Místicas
+Goblin|Goblin
+O que é escuridão e visão no escuro?|Visão e Luz;Visão no Escuro
+Quanto tempo leva vestir armadura?|Vestindo e Despindo Uma Armadura;Entrando e Saindo de Uma Armadura
+Como sufocar?|Sufocando;Sufocamento
+Comida e água por dia|Comida e Água;Alimento e Água
+Qual a velocidade de viagem?|Ritmo de Viagem;Passo de Viagem;Deslocamento
+Improvisar uma arma|Armas Improvisadas
+Como multiclassar?|Multiclasse
+Dardo no alvo caído|Caído;Estar Caído
+Posso hackear o computador do dragão?|-
+Quanto custa uma pizza na taverna?|-
+Qual o dano de uma metralhadora?|-
+Como dirigir um carro?|-
+Qual a senha do wifi?|-
+Quem ganhou o jogo de futebol ontem?|-
+Como invocar um robô gigante?|-
+Posso comprar um celular na cidade?|-
+Como funciona a maestria de armas?|-
+Qual a regra para pontos de heroísmo nível épico 30?|-
+Como cozinhar macarrão?|-
+Posso beber poção como ação bônus?|Poções;Ação Bônus
+Quantos ataques faço com ataque extra?|Ataque Extra
+Como funciona a inspiração de bardo?|Inspiração de Bardo;Inspiração Bárdica
+O que é estar incapacitado?|Incapacitado
+Condição enfeitiçado|Enfeitiçado
+O que acontece quando fico inconsciente?|Inconsciente;Caindo Inconsciente
+Condição petrificado|Petrificado
+O que é estar surdo?|Surdo
+Classe de dificuldade|Classes de Dificuldade;Classe de Dificuldade
+O que é um teste resistido?|Testes Resistidos
+Como trabalhar em grupo nos testes?|Trabalhando em Equipe;Testes em Grupo
+Usar um objeto no combate|Usar um Objeto;Interagindo com os Objetos a Sua Volta
+Ação de procurar|Procurar
+Ataques desarmados|Ataques Corpo-a-corpo;Ataque Desarmado
+Alcance longo do arco|Alcance;Ataques à Distância
+Tamanho das criaturas|Tamanho de Criatura;Tamanho das Criaturas
+Conjurar com armadura|Conjurando com Armadura;Conjurando de Armadura
+O que são truques?|Truques
+Tempo de conjuração da magia|Tempo de Conjuração
+Magia com esfera|Esfera
+Magia em forma de cone|Cone
+Canalizar divindade|Canalizar Divindade
+Surto de ação|Surto de Ação
+Ação ardilosa do ladino|Ação Ardilosa
+Curar ferimentos|Curar Ferimentos
+Contramágica|Contramágica;Contramagia
+Lich|Lich
+Dragão vermelho adulto|Dragão Vermelho Adulto
+Poção de cura|Poção de Cura
+Anel de proteção|Anel de Proteção
+Como descansar na masmorra?|Descanso;Descanso Curto;Descanso Longo;Descansando
+Qual a capital do Brasil?|-
+Como trocar pneu furado?|-
+Quanto pesa um elefante rosa de pelúcia?|-
+Qual o preço do dólar hoje?|-
+Como instalar o Windows?|-
+Regra para viajar no tempo com DeLorean|-
+Como funciona a fotossíntese?|-
+Posso usar magia de teletransporte quântico?|-
+Posso atacar e beber poção no mesmo turno?|Poções;Ataques Múltiplos;Ação Bônus;Seu Turno
+Quanto dano levo caindo?|Queda
+Descanso curto|Descanso Curto
+Como me levanto?|Estar Caído
+Ataque com arma de alcance|Ataques Corpo-a-corpo;Alcance
+Regra de flanquear|Regra Opcional: Flanqueando
+Como funciona a metamagia?|Metamágica
+Estilo de luta|Estilo de Luta
+Pacto da lâmina|Pacto da Lâmina
+O que é proficiência?|Bônus de Proficiência
+Teste de força|Testes de Força
+Cone de frio|Cone de Frio
+Relâmpago|Relâmpago
+Voo|Voo
+Escudo|Escudo Arcano;Armaduras e Escudos
+Orc|Orc
+Esqueleto|Esqueleto
+Zumbi|Zumbi
+Cinturão de força do gigante|Cinturão de Força do Gigante
+Manto de proteção|Manto de Proteção
+Espada vorpal|Espada Vorpal
+Varinha de bolas de fogo|Varinha de Bolas de Fogo
+Como criar um item mágico?|Criando Um Item Mágico;Criando Itens Mágicos;Fabricando Itens Mágicos
+Armadilhas|Armadilhas
+Doenças|Doenças
+Venenos|Venenos
+Loucura|Loucura
+Carga e sobrecarga|Variação: Sobrecarga;Erguendo e Carregando
+Como ligar a impressora?|-
+Regra para duelo de naves espaciais|-
+Quantos gols vale um chute de longe?|-
+Qual a receita de bolo de cenoura?|-
+Posso usar um drone para espiar?|-
+Como declarar imposto de renda?|-
+Qual a potência do motor a vapor turbo?|-

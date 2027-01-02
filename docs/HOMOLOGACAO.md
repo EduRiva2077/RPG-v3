@@ -3,11 +3,14 @@
 O que foi executado em um ambiente Linux de teste, em um banco separado, e o que ainda depende do computador do Mestre.
 
 ## Executado e aprovado
-- Backend: 170 testes, em H2 e em PostgreSQL 17 com as migrations, com o almanaque de teste e com os livros. Sem os livros, como na CI,
-  rodam 143; os 27 pulados conferem os próprios livros (aparecem como 12, porque um teste com vários casos conta uma vez). Frontend: 37.
+- Backend: 176 testes, com o almanaque em H2 e em PostgreSQL 17 com as migrations, e com os livros em PostgreSQL. Sem os livros, como na CI,
+  rodam 148; os 28 pulados conferem os próprios livros (aparecem como 13, porque um teste com vários casos conta uma vez). Frontend: 37.
 - Regras calculadas e o teste de cada uma: [REGRAS.md](REGRAS.md).
 - Sessão no navegador (`scripts/ci/sessao.mjs`): campanha, cena, bestiário, iniciativa, ataque, desfazer, Oráculo, queda a 0 PV, cura, mochila,
   turnos, puzzle, névoa e tela dos jogadores, em 2D e em 3D leve, sem erro no console. Roda na CI.
+- Oráculo, com os livros: 148 perguntas de mesa em `backend/src/test/resources/perguntas-oraculo.txt`, 142 com o trecho certo em primeiro.
+  Uma cita o trecho errado como regra: "O que é proficiência?". Antes do ajuste, só as 74 primeiras foram medidas: 63 certas, 7 erradas.
+- Desfazer: sequências sorteadas de 40 ações misturadas voltam passo a passo ao estado exato, e dois pedidos simultâneos não pulam nenhuma.
 - Backup, dados apagados e restauração; backup incompleto, adulterado, sem espaço, simultâneo e interrompido no meio da troca.
 - Porta 4201: mostra a cena e recusa mesa, fichas, comandos e imagens que não estão na tela.
 - Trocar de 2D para 3D 16 vezes: um contexto WebGL vivo e memória estável.
